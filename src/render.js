@@ -22,23 +22,61 @@ function sprite(text, color = '#fff') {
 function buildItemMesh(type) {
   const d = ITEMS[type];
   const g = new THREE.Group();
-  const body = box(0.8, d.h, 0.8, d.color);
+  const body = box(0.8, d.h, 0.8, d.color, { metalness: 0.5, roughness: 0.4, emissive: d.color, emissiveIntensity: 0.05 });
   body.position.y = d.h / 2;
   g.add(body);
-  const led = box(0.12, 0.08, 0.04, 0x00ff00, { emissive: 0x00ff00 });
-  led.position.set(0.25, d.h * 0.8, 0.41);
+  const front = box(0.7, d.h * 0.8, 0.03, 0x15181d, { metalness: 0.8, roughness: 0.3 });
+  front.position.set(0, d.h / 2, -0.4);
+  g.add(front);
+  const slits = Math.max(2, Math.round(d.h * 5));
+  for (let i = 0; i < slits; i++) {
+    const sl = box(0.5, 0.02, 0.01, 0x000000);
+    sl.position.set(-0.05, 0.1 + (i + 0.5) * ((d.h * 0.8) / slits), -0.42);
+    g.add(sl);
+  }
+  const strip = box(0.7, 0.03, 0.03, d.color, { emissive: d.color, emissiveIntensity: 1.2 });
+  strip.position.set(0, d.h + 0.005, -0.38);
+  g.add(strip);
+  const led = box(0.1, 0.07, 0.04, 0x00ff00, { emissive: 0x00ff00, emissiveIntensity: 2 });
+  led.position.set(0.28, d.h * 0.85, -0.43);
   g.add(led);
   const fan = new THREE.Group();
-  fan.add(box(0.5, 0.02, 0.09, 0x222222), box(0.09, 0.02, 0.5, 0x222222));
-  fan.position.y = d.h + 0.02;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.025, 8, 24), new THREE.MeshStandardMaterial({ color: 0x111111 }));
+  ring.rotation.x = Math.PI / 2;
+  const blades = new THREE.Group();
+  for (let i = 0; i < 4; i++) {
+    const bl = box(0.22, 0.015, 0.07, 0x30363d);
+    bl.position.x = 0.11; bl.rotation.y = 0;
+    const holder = new THREE.Group(); holder.add(bl); holder.rotation.y = (i * Math.PI) / 2;
+    blades.add(holder);
+  }
+  fan.add(ring, blades);
+  fan.position.y = d.h + 0.03;
   g.add(fan);
-  g.userData = { led, fan, type };
+  g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  g.userData = { led, fan: blades, body, type };
   return g;
+}
+
+function floorTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#6b7280'; g.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 1500; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '0,0,0'},.05)`; g.fillRect(Math.random() * 128, Math.random() * 128, 2, 2); }
+  g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 3; g.strokeRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }
 
 export function createScene(canvas, getState, onTap) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 300);
   const controls = new OrbitControls(camera, canvas);
@@ -51,10 +89,18 @@ export function createScene(canvas, getState, onTap) {
   const ambient = new THREE.AmbientLight(0xffffff, 0.6);
   const sunLight = new THREE.DirectionalLight(0xffffff, 1);
   sunLight.position.set(20, 40, 10);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.set(1024, 1024);
+  Object.assign(sunLight.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 120 });
+  sunLight.target.position.set(10, 0, 5);
+  scene.add(sunLight.target);
+  scene.fog = new THREE.Fog(0x87b6e8, 40, 140);
+  const floorTex = floorTexture();
   scene.add(ambient, sunLight);
 
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: 0x4a6b3a }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: 0x35552f }));
   ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
   ground.position.y = -0.02;
   scene.add(ground);
 
@@ -65,6 +111,7 @@ export function createScene(canvas, getState, onTap) {
   const cableMats = [];
   const panelLeds = [];
   const pickables = [];
+  const lamps = [];
 
   const ghost = box(0.9, 0.9, 0.9, 0xffffff, { transparent: true, opacity: 0.45 });
   ghost.visible = false;
@@ -75,11 +122,13 @@ export function createScene(canvas, getState, onTap) {
     scene.remove(world);
     world = new THREE.Group();
     scene.add(world);
-    itemViews.clear(); floors.length = 0; cableMats.length = 0; panelLeds.length = 0; pickables.length = 0;
+    itemViews.clear(); floors.length = 0; cableMats.length = 0; panelLeds.length = 0; pickables.length = 0; lamps.length = 0;
 
     BUILDINGS.forEach((def, bi) => {
       const b = s.buildings[bi], ox = originX(bi), size = def.size;
-      const floor = box(size, 0.1, size, b.unlocked ? 0x8d9399 : 0x3b3f44);
+      const tex = floorTex.clone(); tex.needsUpdate = true; tex.repeat.set(size / 1.5, size / 1.5);
+      const floor = box(size, 0.1, size, b.unlocked ? 0xffffff : 0x3b3f44, b.unlocked ? { map: tex } : {});
+      floor.receiveShadow = true;
       floor.position.set(ox + size / 2, -0.05, size / 2);
       floor.userData = { bi, floor: true, locked: !b.unlocked };
       world.add(floor); pickables.push(floor);
@@ -89,10 +138,16 @@ export function createScene(canvas, getState, onTap) {
         world.add(sp);
         return;
       }
-      const grid = new THREE.GridHelper(size, size, 0x444444, 0x666666);
+      const lamp = new THREE.PointLight(0xffd8a8, 0, size * 2.2, 1.5);
+      lamp.position.set(ox + size / 2, 3, size / 2);
+      world.add(lamp); lamps.push(lamp);
+      const bulb = box(1.2, 0.06, 0.3, 0xffffff, { emissive: 0xffe0b0, emissiveIntensity: 1.5 });
+      bulb.position.set(ox + size / 2, 2.6, size / 2);
+      world.add(bulb);
+      const grid = new THREE.GridHelper(size, size, 0x333a44, 0x4a525c);
       grid.position.set(ox + size / 2, 0.01, size / 2);
       world.add(grid);
-      const wallColor = 0xb0a99f;
+      const wallColor = 0x7c8794;
       const back = box(size + 1.4, 1.6, 0.2, wallColor); back.position.set(ox + size / 2 - 0.5, 0.8, size + 0.1);
       const right = box(0.2, 1.6, size, wallColor); right.position.set(ox + size + 0.1, 0.8, size / 2);
       const left = box(0.2, 1.6, size, wallColor); left.position.set(ox - 1.2, 0.8, size / 2);
@@ -204,7 +259,9 @@ export function createScene(canvas, getState, onTap) {
     const sun = s.stats.sun ?? 0;
     scene.background = day.clone().lerp(night, 1 - sun);
     ambient.intensity = 0.25 + 0.5 * sun;
-    sunLight.intensity = 0.25 + 0.9 * sun;
+    sunLight.intensity = 0.15 + 1.0 * sun;
+    scene.fog.color.copy(scene.background);
+    for (const l of lamps) l.intensity = 6 * (1 - sun) + 1.5;
 
     s.buildings.forEach((b, bi) => {
       const info = s.stats.info?.[bi];
@@ -217,6 +274,8 @@ export function createScene(canvas, getState, onTap) {
         const col = !running ? 0xff0000 : hot ? 0xffa000 : 0x00ff00;
         v.userData.led.material.color.setHex(col);
         v.userData.led.material.emissive.setHex(col);
+        v.userData.body.material.emissive.setHex(hot && running ? 0xff2200 : ITEMS[it.type].color);
+        v.userData.body.material.emissiveIntensity = hot && running ? 0.5 : 0.05;
       }
       const pl = panelLeds.find((p) => p.bi === bi);
       if (pl) { const c = b.tripped ? 0xff0000 : 0x00ff00; pl.led.material.color.setHex(c); pl.led.material.emissive.setHex(c); }
