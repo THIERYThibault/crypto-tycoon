@@ -1,5 +1,5 @@
 import './style.css';
-import { ITEMS, BUILDINGS, POWER, BREAKER_UPGRADES, SELL_RATIO, BASE_COIN_PRICE, MAX_OFFLINE, DAY_LENGTH } from './data.js';
+import { ITEMS, CRYPTOS, BUILDINGS, POWER, BREAKER_UPGRADES, SELL_RATIO, MAX_OFFLINE, DAY_LENGTH } from './data.js';
 import * as sim from './sim.js';
 import { load, save, reset } from './save.js';
 import { createScene } from './render.js';
@@ -79,13 +79,41 @@ document.querySelectorAll('#tabs button').forEach((b) => (b.onclick = () => {
   openTab(tab === b.dataset.tab ? null : b.dataset.tab);
 }));
 $('sheet-close').onclick = () => openTab(null);
-$('sell').onclick = () => { const g = sim.sellCoins(s); toast(`+${fmt(g)} $`, 'good'); };
+$('sell').onclick = () => { const g = sim.sellCoins(s); toast(`+${fmt(g)} $`, 'good'); if (tab === 'market') renderSheet(); };
 
 function openTab(t) {
   tab = t;
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === t));
   $('sheet').hidden = !t;
   if (t) renderSheet();
+}
+
+const openGroups = new Set();
+let binds = [];
+const bind = (node, fn) => { binds.push(() => fn(node)); fn(node); };
+const el = (tag, cls = '', html = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; };
+const price = (p) => (p < 1 ? p.toFixed(3) : p < 100 ? p.toFixed(2) : p.toFixed(0));
+const signed = (v) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2);
+const coinTag = (k) => (k ? `<span class="tag" style="--cc:${CRYPTOS[k].color}">${CRYPTOS[k].sym}</span>` : '');
+
+function itemStatus(it, st) {
+  const b = s.buildings[st?.bi ?? 0];
+  if (!it.on) return ['off', 'Éteint'];
+  if (b.tripped) return ['bad', 'Disjoncteur'];
+  if (b.shutdown) return ['bad', 'Surchauffe'];
+  if (b.temp > 70) return ['warn', 'Ralenti'];
+  return ['ok', 'Actif'];
+}
+
+function coinChips(allowed, active, onPick, est) {
+  const row = el('div', 'chips2');
+  for (const k of allowed) {
+    const c = CRYPTOS[k];
+    const b = el('button', 'chip' + (active === k ? ' active' : ''), `<span style="color:${c.color}">${c.icon}</span> ${c.sym}${est ? `<small>${est(k)}</small>` : ''}`);
+    b.onclick = () => onPick(k);
+    row.append(b);
+  }
+  return row;
 }
 
 function refresh() { view.rebuild(); renderSheet(); }
@@ -104,6 +132,7 @@ function card(title, sub, btnLabel, onClick, disabled, cls = '') {
 }
 
 function renderSheet() {
+  binds = [];
   if (!tab) return;
   const body = $('sheet-body');
   body.innerHTML = '';
@@ -115,7 +144,7 @@ function renderSheet() {
     add(h(`Boutique — ${BUILDINGS[bi].name}`));
     for (const [type, d] of Object.entries(ITEMS)) {
       const sub = d.kind === 'miner'
-        ? `${fmt(d.hash)} H/s · ${d.watts} W · ${(d.hash / d.watts).toFixed(1)} H/W`
+        ? `${fmt(d.hash)} H/s · ${d.watts} W · ${(d.hash / d.watts).toFixed(1)} H/W · ${d.coins.map((k) => CRYPTOS[k].sym).join(' ')}`
         : `Refroidit ${d.cooling} W · consomme ${d.watts} W`;
       add(card(d.name, sub, `${fmt(d.price)} $`, () => { openTab(null); setPlacing({ type }); }, s.money < d.price, 'primary'));
     }
@@ -148,15 +177,106 @@ function renderSheet() {
         () => { if (b.unlocked) { bi = i; view.focusBuilding(i); renderChips(); openTab(null); } else if (result(sim.buyBuilding(s, i))) { toast(`${d.name} acheté !`, 'good'); refresh(); } },
         !b.unlocked && s.money < d.price, b.unlocked ? '' : 'primary'));
     });
+  } else if (tab === 'fleet') {
+    add(h('Parc de machines'));
+    const groups = {};
+    s.buildings.forEach((b, i) => b.items.forEach((it) => (groups[it.type] ??= []).push({ it, bi: i })));
+    const types = Object.keys(ITEMS).filter((t) => groups[t]);
+    const total = el('div', 'card');
+    const totalInfo = el('div');
+    total.append(totalInfo);
+    bind(totalInfo, (n) => {
+      const st = s.stats;
+      n.innerHTML = `${types.reduce((a, t) => a + groups[t].length, 0)} machines · ${fmt(st.hash ?? 0)} H/s · ${watts(st.demand ?? 0)}<small>Net ${signed((st.revenuePerSec ?? 0) - (st.costPerSec ?? 0))} $/s (+${(st.revenuePerSec ?? 0).toFixed(2)} / −${(st.costPerSec ?? 0).toFixed(2)})</small>`;
+    });
+    add(total);
+    if (!types.length) add(card('Aucune machine', 'Achetez-en dans la Boutique', null));
+    for (const type of types) {
+      const d = ITEMS[type], list = groups[type], open = openGroups.has(type);
+      const grp = el('div', 'grp');
+      const head = el('div', 'grp-head');
+      const info = el('div', 'grp-info');
+      head.append(info, el('span', 'caret', open ? '▾' : '▸'));
+      head.onclick = () => { open ? openGroups.delete(type) : openGroups.add(type); renderSheet(); };
+      bind(info, (n) => {
+        const its = s.stats.items ?? {};
+        let hs = 0, w = 0, net = 0, ok = 0;
+        for (const { it } of list) { const x = its[it.id]; if (!x) continue; hs += x.hash; w += x.watts; net += x.rev - x.cost; if (x.hash > 0 || (d.kind === 'cooler' && x.watts > 0)) ok++; }
+        n.innerHTML = `<b>${d.name}</b> ×${list.length}<small>${d.kind === 'miner' ? `${fmt(hs)} H/s · ${watts(w)} · <span class="${net >= 0 ? 'pos' : 'neg'}">${signed(net)} $/s</span>` : `${watts(w)} · ❄ ${watts(d.cooling * list.length)}`} · ${ok}/${list.length} actives</small>`;
+      });
+      grp.append(head);
+      if (open) {
+        const tools = el('div', 'grp-tools');
+        if (d.kind === 'miner') {
+          const cur = new Set(list.map(({ it }) => sim.coinFor(it)));
+          tools.append(el('small', '', 'Tout miner :'), coinChips(d.coins, cur.size === 1 ? [...cur][0] : null, (k) => { sim.setTypeCoin(s, type, k); renderSheet(); }));
+        }
+        const allOn = list.every(({ it }) => it.on);
+        const tg = el('button', '', allOn ? 'Tout éteindre' : 'Tout allumer');
+        tg.onclick = () => { sim.setTypePower(s, type, !allOn); renderSheet(); };
+        tools.append(tg);
+        grp.append(tools);
+        for (const { it, bi: b } of list) {
+          const row = el('div', 'rowm');
+          row.onclick = () => { selectedId = it.id; openTab('item'); };
+          bind(row, (n) => {
+            const x = s.stats.items?.[it.id];
+            const [cls, label] = itemStatus(it, x);
+            const net = x ? x.rev - x.cost : 0;
+            n.innerHTML = `<i class="dot ${cls}"></i><span class="rname">${BUILDINGS[b].name} <small>${it.x + 1},${it.z + 1} · ${label}</small></span>${d.kind === 'miner' ? `${coinTag(sim.coinFor(it))}<span class="rh">${fmt(x?.hash ?? 0)} H/s</span><b class="${net >= 0 ? 'pos' : 'neg'}">${signed(net)}</b>` : `<span class="rh">❄ ${d.cooling} W</span>`}`;
+          });
+          grp.append(row);
+        }
+      }
+      add(grp);
+    }
   } else if (tab === 'market') {
-    add(h('Marché'), live);
-    const c = document.createElement('canvas'); c.className = 'spark'; c.id = 'spark'; add(c);
-    add(card(`${s.coins.toFixed(5)} 🪙`, `Valeur : ${fmt(s.coins * BASE_COIN_PRICE * s.price)} $`, 'Tout vendre', () => { toast(`+${fmt(sim.sellCoins(s))} $`, 'good'); renderSheet(); }, s.coins <= 0, 'primary'));
+    add(h('Marché'));
+    const sum = el('div', 'card');
+    const sumInfo = el('div');
+    const sellAll = el('button', 'primary', 'Tout vendre');
+    sellAll.onclick = () => { const g = sim.sellCoins(s); if (g > 0) toast(`+${fmt(g)} $`, 'good'); };
+    sum.append(sumInfo, sellAll);
+    bind(sumInfo, (n) => {
+      const st = s.stats, v = sim.portfolioValue(s);
+      n.innerHTML = `Portefeuille : ${fmt(v)} $<small>${fmt(st.hash ?? 0)} H/s · +${(st.revenuePerSec ?? 0).toFixed(2)} $/s · −${(st.costPerSec ?? 0).toFixed(2)} $/s</small>`;
+      sellAll.disabled = v <= 0;
+    });
+    add(sum);
+    for (const [k, c] of Object.entries(CRYPTOS)) {
+      const box = el('div', 'coin');
+      box.style.setProperty('--cc', c.color);
+      box.innerHTML = `<div class="coin-top"><span class="coin-ico">${c.icon}</span><div class="coin-name">${c.name}<small>${c.about}</small></div><div class="coin-px"><b></b><small></small></div></div><canvas class="spark mini"></canvas><div class="coin-info"></div>`;
+      const act = el('div', 'coin-act');
+      const sellBtn = el('button', 'primary', 'Vendre');
+      sellBtn.onclick = () => { const g = sim.sellCoins(s, k); if (g > 0) toast(`+${fmt(g)} $ (${c.sym})`, 'good'); };
+      act.append(sellBtn);
+      box.append(act);
+      bind(box, (n) => {
+        const h2 = s.priceHistory[k], p = sim.coinPrice(s, k), chg = (h2[h2.length - 1] / h2[0] - 1) * 100;
+        const t = s.trends[k], bc = s.stats.byCoin?.[k];
+        n.querySelector('.coin-px b').textContent = `${price(p)} $ ${t ? (t.drift > 0 ? '🚀' : '📉') : ''}`;
+        const chgEl = n.querySelector('.coin-px small');
+        chgEl.textContent = `${chg >= 0 ? '▲' : '▼'} ${Math.abs(chg).toFixed(1)} %`;
+        chgEl.className = chg >= 0 ? 'pos' : 'neg';
+        drawSpark(n.querySelector('canvas'), h2, chg >= 0 ? '#39ff88' : '#ff4d6d');
+        n.querySelector('.coin-info').innerHTML = `Stock ${s.coins[k].toFixed(4)} ${c.sym} ≈ ${fmt(s.coins[k] * p)} $<br>⛏ ${fmt(bc?.hash ?? 0)} H/s · +${(bc?.revPerSec ?? 0).toFixed(2)} $/s · difficulté ×${sim.difficultyOf(s, k).toFixed(2)}`;
+        sellBtn.disabled = s.coins[k] <= 0;
+      });
+      add(box);
+    }
   } else if (tab === 'item') {
     const f = sim.findItem(s, selectedId);
     if (!f) return openTab(null);
     const d = ITEMS[f.it.type];
     add(h(d.name), live);
+    if (d.kind === 'miner') {
+      const pick = el('div', 'card col');
+      pick.append(el('div', '', 'Crypto minée<small>Choisissez ce que cette machine produit</small>'));
+      pick.append(coinChips(d.coins, sim.coinFor(f.it), (k) => { sim.setItemCoin(s, selectedId, k); renderSheet(); },
+        (k) => `${signed((d.hash * CRYPTOS[k].rev * s.prices[k]) / sim.difficultyOf(s, k))} $/s`));
+      add(pick);
+    }
     add(card(f.it.on ? 'Allumé' : 'Éteint', `${d.watts} W`, f.it.on ? 'Éteindre' : 'Allumer', () => { sim.toggleItem(s, selectedId); renderSheet(); }));
     add(card('Déplacer', 'Choisir une autre case', 'Déplacer', () => { openTab(null); setPlacing({ moveId: selectedId }); }));
     add(card('Vendre', `Remboursement ${Math.round(SELL_RATIO * 100)} %`, `${fmt(Math.floor(d.price * SELL_RATIO))} $`, () => { sim.sellItem(s, selectedId); openTab(null); view.rebuild(); }, false, 'danger'));
@@ -167,7 +287,7 @@ function renderSheet() {
       add(h('🛠 Mode développeur'));
       add(card('Argent illimité', 'Actif', 'Désactiver', () => toggleDev(false), false, 'danger'));
       add(card('Vitesse du jeu', `×${s.devSpeed || 1}`, 'Changer', () => { const v = [1, 5, 20, 100]; s.devSpeed = v[(v.indexOf(s.devSpeed || 1) + 1) % v.length]; renderSheet(); }));
-      add(card('Pièces', '+1 000 pièces', '+1000', () => { s.coins += 1000; }));
+      add(card('Pièces', '+1 000 de chaque crypto', '+1000', () => { for (const k in s.coins) s.coins[k] += 1000; }));
       add(card('Panne / disjoncteur', 'Réarmer tout et refroidir', 'Réparer', () => { s.buildings.forEach((b) => { b.tripped = false; b.shutdown = false; b.temp = 20; }); s.grid.down = 0; }));
     } else {
       const wrap = document.createElement('div');
@@ -183,29 +303,31 @@ function renderSheet() {
 }
 
 function updateLive() {
+  for (const fn of binds) fn();
   const live = $('live');
   if (!live) return;
   const st = s.stats;
   if (tab === 'energy') {
     live.innerHTML = `<div class="card"><div>Demande ${watts(st.demand ?? 0)}<small>☀️ ${watts(st.fromSun ?? 0)} · 🔋 ${watts(st.fromBat ?? 0)} · ⛽ ${watts(st.fromGen ?? 0)} · 🔌 ${watts(st.fromGrid ?? 0)}${s.grid.down > 0 ? ' (PANNE)' : ''}</small>
       <div class="bar"><i style="width:${st.batteryCap ? (s.power.charge / st.batteryCap) * 100 : 0}%"></i></div>
-      <small>Batterie ${st.batteryCap ? Math.round((s.power.charge / st.batteryCap) * 100) : 0} % · tarif ${(st.tariff * 1000).toFixed(2)} $/kW·s ${st.tariff > 0.0015 ? '(heures pleines)' : '(heures creuses)'}</small></div></div>`;
-  } else if (tab === 'market') {
-    live.innerHTML = `<div class="card"><div>Cours : ${(BASE_COIN_PRICE * s.price).toFixed(0)} $<small>Difficulté ×${sim.difficulty(s).toFixed(2)} · ${fmt(st.hash ?? 0)} H/s</small></div></div>`;
-    drawSpark();
+      <small>Batterie ${st.batteryCap ? Math.round((s.power.charge / st.batteryCap) * 100) : 0} % · tarif ${(st.tariff * 1000).toFixed(2)} $/kW·s ${st.tariff > 0.0007 ? '(heures pleines)' : '(heures creuses)'}</small></div></div>`;
   } else if (tab === 'item') {
     const f = sim.findItem(s, selectedId);
-    if (f) { const b = s.buildings[f.bi]; live.innerHTML = `<div class="card"><div>Température du lieu : ${b.temp.toFixed(0)} °C<small>${b.tripped ? 'Disjoncteur sauté' : b.shutdown ? 'Surchauffe : arrêt' : b.temp > 70 ? 'Ralenti par la chaleur' : 'Fonctionne'}</small></div></div>`; }
+    if (f) {
+      const b = s.buildings[f.bi], x = st.items?.[f.it.id];
+      const [, label] = itemStatus(f.it, x);
+      const mine = x?.coin ? `<br>${coinTag(x.coin)} ${fmt(x.hash)} H/s · +${x.rev.toFixed(3)} $/s · −${x.cost.toFixed(3)} $/s · net ${signed(x.rev - x.cost)} $/s` : '';
+      live.innerHTML = `<div class="card"><div>${label} · ${b.temp.toFixed(0)} °C dans ${BUILDINGS[f.bi].name}<small>${b.tripped ? 'Disjoncteur sauté' : b.shutdown ? 'Surchauffe : arrêt' : b.temp > 70 ? 'Ralenti par la chaleur' : 'Fonctionne normalement'}${mine}</small></div></div>`;
+    }
   }
 }
 
-function drawSpark() {
-  const c = $('spark');
+function drawSpark(c, h, color) {
   if (!c) return;
-  c.width = c.clientWidth; c.height = c.clientHeight;
-  const g = c.getContext('2d'), h = s.priceHistory;
+  c.width = c.clientWidth || 300; c.height = c.clientHeight || 80;
+  const g = c.getContext('2d');
   const min = Math.min(...h), max = Math.max(...h, min + 0.01);
-  g.strokeStyle = '#4caf50'; g.lineWidth = 2; g.beginPath();
+  g.strokeStyle = color; g.lineWidth = 2; g.beginPath();
   h.forEach((v, i) => { const x = (i / Math.max(1, h.length - 1)) * c.width, y = c.height - ((v - min) / (max - min)) * (c.height - 10) - 5; i ? g.lineTo(x, y) : g.moveTo(x, y); });
   g.stroke();
 }
@@ -226,7 +348,7 @@ function renderChips() {
 function updateHud() {
   const st = s.stats, b = s.buildings[bi];
   $('money').textContent = s.dev ? '∞ $' : fmt(s.money) + ' $';
-  $('coins').textContent = s.coins.toFixed(4);
+  $('coins').textContent = `≈ ${fmt(sim.portfolioValue(s))} $`;
   $('power').textContent = `⚡ ${watts(st.demand ?? 0)}${s.grid.down > 0 ? ' · PANNE' : ''} · +${fmt(st.revenuePerSec ?? 0)} $/s · −${fmt(st.costPerSec ?? 0)} $/s`;
   $('temp').textContent = `🌡 ${b.temp.toFixed(0)}°C${b.tripped ? ' ⚠️' : ''}`;
   const hour = Math.floor(((s.time % DAY_LENGTH) / DAY_LENGTH) * 24);
@@ -235,7 +357,7 @@ function updateHud() {
 
 // ---------- Boucle ----------
 renderChips();
-if (offline) toast(`Hors ligne ${Math.round(offline.secs / 60)} min : +${offline.coins.toFixed(4)} 🪙`, 'good');
+if (offline) toast(`Hors ligne ${Math.round(offline.secs / 60)} min : +${fmt(offline.value)} $ minés`, 'good');
 else if (s.time === 80) toast('Bienvenue ! Ouvrez la Boutique pour poser votre première machine.', 'good');
 view.rebuild();
 
@@ -258,7 +380,7 @@ requestAnimationFrame(frame);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); save(s); return; }
   const secs = Math.min(MAX_OFFLINE, (Date.now() - hiddenAt) / 1000);
-  if (hiddenAt && secs > 30) { const c = sim.simulateOffline(s, secs); toast(`Absence ${Math.round(secs / 60)} min : +${c.toFixed(4)} 🪙`, 'good'); }
+  if (hiddenAt && secs > 30) { const v = sim.simulateOffline(s, secs); toast(`Absence ${Math.round(secs / 60)} min : +${fmt(v)} $ minés`, 'good'); }
   hiddenAt = 0; last = performance.now();
 });
 addEventListener('pagehide', () => save(s));
