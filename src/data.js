@@ -26,7 +26,7 @@ export const POWER = {
   generator: { name: 'Groupe électrogène', price: 8000, watts: 4000, fuel: 0.003 },
 };
 
-export const GRID_TARIFF = 0.0015;   // $ par W et par seconde (heures creuses x0.8, pleines x1.6)
+export const GRID_TARIFF = 0.0007;   // $ par W et par seconde (heures creuses x0.8, pleines x1.6)
 export const REWARD = 2e-6;          // pièces par hash et par seconde (avant difficulté)
 export const BASE_COIN_PRICE = 1000;
 export const K_WATTS_PER_DEGREE = 25;

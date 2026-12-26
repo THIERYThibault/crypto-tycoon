@@ -19,7 +19,7 @@ export function newState() {
 
 export const sunAt = (t) => Math.max(0, Math.sin(2 * Math.PI * (((t % DAY_LENGTH) / DAY_LENGTH) - 0.25)));
 export const isPeak = (t) => { const p = (t % DAY_LENGTH) / DAY_LENGTH; return p >= 0.33 && p < 0.83; };
-export const difficulty = (s) => 1 + s.time / 1200;
+export const difficulty = (s) => Math.min(3, 1 + s.time / 7200);
 export const breakerWatts = (s, i) => BUILDINGS[i].breaker * (1 + s.buildings[i].breakerLevel);
 export const batteryCapacity = (s) => s.power.battery * POWER.battery.capacity;
 
