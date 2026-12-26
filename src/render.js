@@ -67,7 +67,8 @@ export function createScene(canvas, getState, onTap) {
   const sunLight = new THREE.DirectionalLight(0xffffff, 1);
   sunLight.position.set(20, 40, 10);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.set(1024, 1024);
+  sunLight.shadow.mapSize.set(2048, 2048);
+  sunLight.shadow.bias = -0.0008; sunLight.shadow.normalBias = 0.06;
   Object.assign(sunLight.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 120 });
   sunLight.target.position.set(10, 0, 5);
   scene.add(sunLight.target);
