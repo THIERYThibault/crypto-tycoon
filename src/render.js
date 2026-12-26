@@ -55,7 +55,7 @@ export function createScene(canvas, getState, onTap) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = 0.35;
-  const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 300);
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.5, 300);
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.maxPolarAngle = 1.4;
@@ -84,9 +84,9 @@ export function createScene(canvas, getState, onTap) {
   // Extérieurs : dalle béton continue, cour technique, route, arbres
   const paveTex = floorTexture(); paveTex.repeat.set(40, 12);
   const pave = new THREE.Mesh(new THREE.BoxGeometry(60, 0.06, 20), new THREE.MeshStandardMaterial({ map: paveTex, roughness: 0.95, color: 0xb8bcc2 }));
-  pave.position.set(24, -0.03, 0); pave.receiveShadow = true;
+  pave.position.set(24, -0.04, 0); pave.receiveShadow = true;
   const yard = new THREE.Mesh(new THREE.BoxGeometry(60, 0.05, 11), new THREE.MeshStandardMaterial({ map: paveTex, roughness: 0.95, color: 0xb8bcc2 }));
-  yard.position.set(24, -0.03, -7); yard.receiveShadow = true;
+  yard.position.set(24, -0.035, -7); yard.receiveShadow = true;
   const roadTex = noiseCanvas(256, '#2b2e33', ['rgba(255,255,255,.05)', 'rgba(0,0,0,.2)'], 5000);
   roadTex.repeat.set(30, 2);
   const road = new THREE.Mesh(new THREE.PlaneGeometry(200, 7), new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.9 }));
@@ -176,7 +176,7 @@ export function createScene(canvas, getState, onTap) {
       bulb.position.set(ox + size / 2, 2.6, size / 2);
       world.add(bulb);
       const grid = new THREE.GridHelper(size, size, 0x333a44, 0x4a525c);
-      grid.position.set(ox + size / 2, 0.01, size / 2);
+      grid.position.set(ox + size / 2, 0.03, size / 2);
       world.add(grid);
       const wallColor = 0x7c8794;
       const back = box(size + 1.4, 1.6, 0.2, wallColor); back.position.set(ox + size / 2 - 0.5, 0.8, size + 0.1);
