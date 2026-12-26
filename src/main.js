@@ -11,6 +11,7 @@ let tab = null;            // onglet ouvert
 let placing = null;        // { type } ou { moveId }
 let selectedId = null;
 
+const DEV_MONEY = 1e12;
 const fmt = (n) => n >= 1e6 ? (n / 1e6).toFixed(2) + ' M' : n >= 1e4 ? (n / 1e3).toFixed(1) + ' k' : n.toFixed(n < 100 ? 2 : 0);
 const watts = (w) => w >= 1000 ? (w / 1000).toFixed(1) + ' kW' : Math.round(w) + ' W';
 
@@ -62,7 +63,21 @@ function updatePlacingText() {
 $('placing-done').onclick = () => setPlacing(null);
 
 // ---------- Onglets ----------
-document.querySelectorAll('#tabs button').forEach((b) => (b.onclick = () => openTab(tab === b.dataset.tab ? null : b.dataset.tab)));
+// Combinaison secrète : Boutique, Énergie, Lieux, Marché, Marché, Lieux, Énergie, Boutique (ou le code texte dans le Menu)
+const COMBO = ['shop', 'energy', 'buildings', 'market', 'market', 'buildings', 'energy', 'shop'];
+const DEV_CODE = 'CRYPTODEV';
+const taps = [];
+function toggleDev(on) {
+  s.dev = on;
+  if (on) { s.devUsed = true; s.money = DEV_MONEY; } else { s.devSpeed = 1; s.money = 1000; }
+  toast(on ? '🛠 Mode développeur activé' : 'Mode développeur désactivé', on ? 'good' : '');
+  renderSheet();
+}
+document.querySelectorAll('#tabs button').forEach((b) => (b.onclick = () => {
+  taps.push(b.dataset.tab); if (taps.length > COMBO.length) taps.shift();
+  if (!s.dev && taps.join() === COMBO.join()) { taps.length = 0; toggleDev(true); return; }
+  openTab(tab === b.dataset.tab ? null : b.dataset.tab);
+}));
 $('sheet-close').onclick = () => openTab(null);
 $('sell').onclick = () => { const g = sim.sellCoins(s); toast(`+${fmt(g)} $`, 'good'); };
 
@@ -148,6 +163,20 @@ function renderSheet() {
   } else if (tab === 'menu') {
     add(h('Menu'));
     add(card('Aide', 'Posez des machines, surveillez électricité et température. Glissez pour tourner, pincez pour zoomer.'));
+    if (s.dev) {
+      add(h('🛠 Mode développeur'));
+      add(card('Argent illimité', 'Actif', 'Désactiver', () => toggleDev(false), false, 'danger'));
+      add(card('Vitesse du jeu', `×${s.devSpeed || 1}`, 'Changer', () => { const v = [1, 5, 20, 100]; s.devSpeed = v[(v.indexOf(s.devSpeed || 1) + 1) % v.length]; renderSheet(); }));
+      add(card('Pièces', '+1 000 pièces', '+1000', () => { s.coins += 1000; }));
+      add(card('Panne / disjoncteur', 'Réarmer tout et refroidir', 'Réparer', () => { s.buildings.forEach((b) => { b.tripped = false; b.shutdown = false; b.temp = 20; }); s.grid.down = 0; }));
+    } else {
+      const wrap = document.createElement('div');
+      wrap.className = 'card';
+      wrap.innerHTML = '<div>Code secret<small>Saisis un code</small></div><input id="code" type="password" autocomplete="off" autocapitalize="characters" placeholder="••••">';
+      const ok = document.createElement('button'); ok.textContent = 'OK';
+      ok.onclick = () => { const v = $('code').value.trim().toUpperCase(); if (v === DEV_CODE) toggleDev(true); else toast('Code invalide', 'bad'); };
+      wrap.append(ok); add(wrap);
+    }
     add(card('Nouvelle partie', 'Efface la sauvegarde', 'Réinitialiser', () => { if (confirm('Tout effacer ?')) { reset(); location.reload(); } }, false, 'danger'));
   }
   updateLive();
@@ -196,7 +225,7 @@ function renderChips() {
 // ---------- HUD ----------
 function updateHud() {
   const st = s.stats, b = s.buildings[bi];
-  $('money').textContent = fmt(s.money) + ' $';
+  $('money').textContent = s.dev ? '∞ $' : fmt(s.money) + ' $';
   $('coins').textContent = s.coins.toFixed(4);
   $('power').textContent = `⚡ ${watts(st.demand ?? 0)}${s.grid.down > 0 ? ' · PANNE' : ''} · +${fmt(st.revenuePerSec ?? 0)} $/s · −${fmt(st.costPerSec ?? 0)} $/s`;
   $('temp').textContent = `🌡 ${b.temp.toFixed(0)}°C${b.tripped ? ' ⚠️' : ''}`;
@@ -214,7 +243,9 @@ let last = performance.now(), liveT = 0, saveT = 0, hiddenAt = 0;
 function frame(now) {
   const dt = Math.min(0.25, (now - last) / 1000);
   last = now;
-  sim.step(s, dt);
+  const speed = s.dev ? s.devSpeed || 1 : 1;
+  for (let n = 0; n < Math.ceil(speed / 5); n++) sim.step(s, (dt * speed) / Math.ceil(speed / 5));
+  if (s.dev) s.money = DEV_MONEY;
   while (s.events.length) { const e = s.events.shift(); toast(e.msg, e.type); if (e.type === 'bad') view.rebuild(); }
   liveT += dt; saveT += dt;
   if (liveT > 0.5) { liveT = 0; updateHud(); updateLive(); }

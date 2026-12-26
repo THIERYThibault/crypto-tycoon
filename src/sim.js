@@ -7,7 +7,7 @@ export function newState() {
   return {
     version: 1,
     money: 300, coins: 0, price: 1, priceHistory: [1], marketTimer: 0,
-    time: 80, nextId: 1,
+    time: 80, nextId: 1, dev: false, devUsed: false, devSpeed: 1,
     buildings: BUILDINGS.map((b, i) => ({
       unlocked: i === 0, breakerLevel: 0, tripped: false, shutdown: false, temp: 20, items: [],
     })),
