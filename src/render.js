@@ -81,6 +81,46 @@ export function createScene(canvas, getState, onTap) {
   ground.position.y = -0.02;
   scene.add(ground);
 
+  // Extérieurs : dalle béton continue, cour technique, route, arbres
+  const paveTex = floorTexture(); paveTex.repeat.set(40, 12);
+  const pave = new THREE.Mesh(new THREE.BoxGeometry(60, 0.06, 20), new THREE.MeshStandardMaterial({ map: paveTex, roughness: 0.95, color: 0xb8bcc2 }));
+  pave.position.set(24, -0.03, 0); pave.receiveShadow = true;
+  const yard = new THREE.Mesh(new THREE.BoxGeometry(60, 0.05, 11), new THREE.MeshStandardMaterial({ map: paveTex, roughness: 0.95, color: 0xb8bcc2 }));
+  yard.position.set(24, -0.03, -7); yard.receiveShadow = true;
+  const roadTex = noiseCanvas(256, '#2b2e33', ['rgba(255,255,255,.05)', 'rgba(0,0,0,.2)'], 5000);
+  roadTex.repeat.set(30, 2);
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(200, 7), new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.9 }));
+  road.rotation.x = -Math.PI / 2; road.position.set(24, -0.01, -18);
+  road.receiveShadow = true;
+  scene.add(pave, yard, road);
+  for (let i = -8; i < 12; i++) {
+    const dash = new THREE.Mesh(new THREE.PlaneGeometry(2, 0.2), new THREE.MeshStandardMaterial({ color: 0xe8e2c0, roughness: 0.8 }));
+    dash.rotation.x = -Math.PI / 2; dash.position.set(i * 5, 0.0, -18);
+    scene.add(dash);
+  }
+  const trunkM = new THREE.MeshStandardMaterial({ color: 0x5d4037, roughness: 1 });
+  const leafMs = [0x2e7d32, 0x388e3c, 0x1b5e20].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9 }));
+  const seed = (n) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
+  for (let i = 0; i < 70; i++) {
+    const x = -20 + seed(i) * 110, z = 14 + seed(i + 100) * 40;
+    const h = 1.6 + seed(i + 200) * 1.6;
+    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, h * 0.5, 6), trunkM);
+    tr.position.set(x, h * 0.25, z);
+    const crown = new THREE.Mesh(new THREE.ConeGeometry(0.9 + seed(i + 300) * 0.5, h, 7), leafMs[i % 3]);
+    crown.position.set(x, h * 0.5 + h * 0.4, z);
+    tr.castShadow = crown.castShadow = true;
+    scene.add(tr, crown);
+  }
+  const fenceM = new THREE.MeshStandardMaterial({ color: 0x78909c, metalness: 0.7, roughness: 0.4 });
+  for (let x = -4; x <= 54; x += 2) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.0, 0.08), fenceM);
+    post.position.set(x, 0.5, -12); post.castShadow = true;
+    scene.add(post);
+  }
+  const rail = new THREE.Mesh(new THREE.BoxGeometry(58, 0.05, 0.04), fenceM);
+  rail.position.set(25, 0.85, -12);
+  scene.add(rail);
+
   const rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: 4 });
   const composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, camera));
@@ -116,6 +156,13 @@ export function createScene(canvas, getState, onTap) {
       floor.position.set(ox + size / 2, -0.05, size / 2);
       floor.userData = { bi, floor: true, locked: !b.unlocked };
       world.add(floor); pickables.push(floor);
+      if (b.unlocked) {
+        const st = floorTex.clone(); st.needsUpdate = true; st.repeat.set(0.8, size / 1.5);
+        const strip = box(1.2, 0.1, size, 0xffffff, { map: st });
+        strip.position.set(ox - 0.6, -0.05, size / 2);
+        strip.receiveShadow = true;
+        world.add(strip);
+      }
       if (!b.unlocked) {
         const sp = sprite(`${def.name}\n🔒 ${def.price.toLocaleString('fr-FR')} $`, '#ffd54f');
         sp.position.set(ox + size / 2, 2, size / 2);
@@ -138,7 +185,7 @@ export function createScene(canvas, getState, onTap) {
       world.add(back, right, left);
       for (const w of [back, right, left]) {
         const sz = w.geometry.parameters;
-        const trim = new THREE.Mesh(new THREE.BoxGeometry(sz.width + 0.02, 0.05, sz.depth + 0.02), new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00e5ff, emissiveIntensity: 0.9 }));
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(sz.width + 0.02, 0.05, sz.depth + 0.02), new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00e5ff, emissiveIntensity: 0.6 }));
         trim.position.copy(w.position); trim.position.y = 1.62;
         world.add(trim);
       }
