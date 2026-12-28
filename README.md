@@ -17,3 +17,5 @@ Machines (hashrate/watts/chaleur), refroidissement, disjoncteurs, solaire/batter
 marché fluctuant, difficulté croissante, 4 lieux à acheter, gains hors ligne (2 h max), sauvegarde locale.
 
 Chaque lieu se visite séparément via son bouton : garage avec jardin, cave en coupe, quai logistique et campus informatique. Les machines des autres lieux continuent à tourner. La grille apparaît pendant le placement ; l’onglet Énergie conserve les totaux du parc partagé représenté près du garage.
+
+**Menu → Succès** ouvre le carnet : six objectifs permanents avec suivi, recommandation du prochain objectif et accès à l’écran utile. La progression de production compte aussi hors ligne. Sur une ancienne partie, machines et lieux déjà possédés sont reconnus ; les records de production et le cumul des ventes démarrent avec la mise à jour. En boutique, la marge électrique annoncée tient compte des équipements allumés à pleine charge, avant réduction thermique.

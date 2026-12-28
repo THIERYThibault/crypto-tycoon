@@ -3,9 +3,11 @@ import { ITEMS, CRYPTOS, BUILDINGS, POWER, BREAKER_UPGRADES, SELL_RATIO, MAX_OFF
 import * as sim from './sim.js';
 import { load, save, reset } from './save.js';
 import { createScene } from './render.js';
+import { milestones, progress } from './career.js';
 
 const $ = (id) => document.getElementById(id);
 const { s, offline } = load();
+let lastAbsence = offline;
 let bi = 0;                // bâtiment courant
 let tab = null;            // onglet ouvert
 let placing = null;        // { type } ou { moveId }
@@ -31,7 +33,7 @@ function onTap(t) {
   if (t.kind === 'cell') {
     bi = t.bi; renderChips();
     if (placing?.moveId) {
-      if (result(sim.moveItem(s, placing.moveId, t.bi, t.x, t.z))) { placing = null; refresh(); }
+      if (result(sim.moveItem(s, placing.moveId, t.bi, t.x, t.z))) { setPlacing(null); refresh(); }
     } else if (placing?.type) {
       if (result(sim.placeItem(s, t.bi, placing.type, t.x, t.z))) view.rebuild();
       updatePlacingText();
@@ -57,7 +59,7 @@ function setPlacing(p) {
 function updatePlacingText() {
   if (!placing) return;
   $('placing-text').textContent = placing.type
-    ? `Poser : ${ITEMS[placing.type].name} (${ITEMS[placing.type].price} $)`
+    ? `${ITEMS[placing.type].name} · ${ITEMS[placing.type].price} $${sim.ratedLoad(s, bi) + ITEMS[placing.type].watts > sim.breakerWatts(s, bi) ? ' · ⚠ Risque de surcharge' : ' · touche une case libre'}`
     : 'Touchez la nouvelle case';
 }
 $('placing-done').onclick = () => setPlacing(null);
@@ -146,7 +148,9 @@ function renderSheet() {
       const sub = d.kind === 'miner'
         ? `${fmt(d.hash)} H/s · ${d.watts} W · ${(d.hash / d.watts).toFixed(1)} H/W · ${d.coins.map((k) => CRYPTOS[k].sym).join(' ')}`
         : `Refroidit ${d.cooling} W · consomme ${d.watts} W`;
-      add(card(d.name, sub, `${fmt(d.price)} $`, () => { openTab(null); setPlacing({ type }); }, s.money < d.price, 'primary'));
+      const projected = sim.ratedLoad(s, bi) + d.watts, limit = sim.breakerWatts(s, bi);
+      const circuit = projected > limit ? `<span class="neg">⚠ ${watts(projected)} / ${watts(limit)} à pleine charge : surcharge</span>` : `${watts(limit - projected)} de marge après pose`;
+      add(card(d.name, `${sub}<br>${circuit}`, `${fmt(d.price)} $`, () => { openTab(null); setPlacing({ type }); }, s.money < d.price, 'primary'));
     }
   } else if (tab === 'energy') {
     add(h('Énergie'), live);
@@ -280,8 +284,36 @@ function renderSheet() {
     add(card(f.it.on ? 'Allumé' : 'Éteint', `${d.watts} W`, f.it.on ? 'Éteindre' : 'Allumer', () => { sim.toggleItem(s, selectedId); renderSheet(); }));
     add(card('Déplacer', 'Choisir une autre case', 'Déplacer', () => { openTab(null); setPlacing({ moveId: selectedId }); }));
     add(card('Vendre', `Remboursement ${Math.round(SELL_RATIO * 100)} %`, `${fmt(Math.floor(d.price * SELL_RATIO))} $`, () => { sim.sellItem(s, selectedId); openTab(null); view.rebuild(); }, false, 'danger'));
+  } else if (tab === 'career') {
+    add(h('Carnet de ferme'));
+    const overview = el('div', 'card');
+    bind(overview, n => { n.textContent = `${Object.keys(s.career.unlocked).length} / ${milestones.length} succès acquis${s.devUsed ? ' · Partie avec mode développeur' : ''}`; });
+    add(overview);
+    if (lastAbsence) {
+      const { secs, value, cost, badges } = lastAbsence;
+      add(card('Dernière absence', `${Math.ceil(secs / 60)} min simulées · production estimée à ${fmt(value)} $ au cours du retour · énergie payée : ${fmt(cost)} $${badges ? ` · ${badges} succès acquis` : ''}`));
+    }
+    for (const m of milestones) {
+      const entry = card(m.title, m.hint, m.action, () => openTab(m.tab));
+      const status = document.createElement('small');
+      const bar = document.createElement('progress');
+      bar.max = m.target;
+      bar.setAttribute('aria-label', m.title);
+      entry.firstElementChild.append(bar, status);
+      bind(status, n => {
+        bar.value = progress(s.career, m);
+        n.textContent = s.career.unlocked[m.key] ? '✓ Acquis' : `${Math.floor(bar.value)} / ${m.target} ${m.unit}`;
+      });
+      add(entry);
+    }
   } else if (tab === 'menu') {
     add(h('Menu'));
+    const journal = card('Carnet de ferme', '', 'Succès', () => openTab('career'), false, 'primary');
+    bind(journal.querySelector('small'), n => {
+      const next = milestones.find(m => !s.career.unlocked[m.key]);
+      n.textContent = next ? `Prochain objectif : ${next.title}. ${next.hint}` : 'Collection complète !';
+    });
+    add(journal);
     add(card('Aide', 'Posez des machines, surveillez électricité et température. Glissez pour tourner, pincez pour zoomer.'));
     if (s.dev) {
       add(h('🛠 Mode développeur'));
@@ -363,7 +395,7 @@ function updateHud() {
 // ---------- Boucle ----------
 renderChips();
 if (offline) toast(`Hors ligne ${Math.round(offline.secs / 60)} min : +${fmt(offline.value)} $ minés`, 'good');
-else if (s.time === 80) toast('Bienvenue ! Ouvrez la Boutique pour poser votre première machine.', 'good');
+else if (s.time === 80) toast('Premier objectif : pose un Mini PC depuis la Boutique. Retrouve tes succès dans Menu.', 'good');
 view.rebuild();
 
 let last = performance.now(), liveT = 0, saveT = 0, hiddenAt = 0;
@@ -385,7 +417,7 @@ requestAnimationFrame(frame);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); save(s); return; }
   const secs = Math.min(MAX_OFFLINE, (Date.now() - hiddenAt) / 1000);
-  if (hiddenAt && secs > 30) { const v = sim.simulateOffline(s, secs); toast(`Absence ${Math.round(secs / 60)} min : +${fmt(v)} $ minés`, 'good'); }
+  if (hiddenAt && secs > 30) { lastAbsence = sim.absenceReport(s, secs); toast(`Retour : production estimée à ${fmt(lastAbsence.value)} $. Bilan dans le carnet.`, 'good'); if (tab === 'career') renderSheet(); }
   hiddenAt = 0; last = performance.now();
 });
 addEventListener('pagehide', () => save(s));

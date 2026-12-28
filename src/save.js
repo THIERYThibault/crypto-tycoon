@@ -1,4 +1,4 @@
-import { newState, simulateOffline, migrate } from './sim.js';
+import { newState, absenceReport, migrate } from './sim.js';
 import { MAX_OFFLINE } from './data.js';
 
 const KEY = 'cryptofarm-save-v1';
@@ -18,7 +18,7 @@ export function load() {
       Object.assign(s, data);
       migrate(s);
       const secs = Math.min(MAX_OFFLINE, Math.max(0, (Date.now() - savedAt) / 1000));
-      if (secs > 30) offline = { secs, value: simulateOffline(s, secs) };
+      if (secs > 30) offline = absenceReport(s, secs);
     }
   } catch { /* sauvegarde corrompue : nouvelle partie */ }
   return { s, offline };

@@ -144,3 +144,4 @@ button.danger { background: linear-gradient(180deg, #ff6584, #d02d52); border-co
 .stat.money { flex: 0 0 42%; } .stat.wallet { flex: 1; } .stat b { font-size: 17px; }
 .card button { white-space: nowrap; }
 .stat.wallet b { font-size: 15px; } .stat.wallet button { padding: 4px 8px; } .stat.money { flex: 0 0 38%; }
+.card progress { display: block; margin: 7px 0 2px; width: 100%; height: 6px; accent-color: var(--green); }

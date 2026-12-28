@@ -2,6 +2,7 @@ import {
   ITEMS, CRYPTOS, BUILDINGS, BREAKER_UPGRADES, POWER, GRID_TARIFF,
   K_WATTS_PER_DEGREE, SELL_RATIO, DAY_LENGTH,
 } from './data.js';
+import { newCareer, recordEstate, award } from './career.js';
 
 const KEYS = Object.keys(CRYPTOS);
 const zeroCoins = () => Object.fromEntries(KEYS.map((k) => [k, 0]));
@@ -24,6 +25,9 @@ export function migrate(s) {
   for (const k of KEYS) s.coins[k] ||= 0;
   delete s.price;
   for (const b of s.buildings) for (const it of b.items) it.coin = coinFor(it);
+  s.career ??= newCareer();
+  recordEstate(s);
+  award(s, false);
   return s;
 }
 
@@ -37,7 +41,7 @@ export function newState() {
     })),
     power: { solar: 0, battery: 0, charge: 0, generator: false, genOn: false },
     grid: { down: 0 },
-    stats: {}, events: [],
+    stats: {}, events: [], career: newCareer(),
   };
 }
 
@@ -167,9 +171,13 @@ export function step(s, dt, rng = Math.random) {
     c.perSec = (c.hash * CRYPTOS[k].rev) / CRYPTOS[k].price / c.difficulty;
     c.revPerSec = c.perSec * coinPrice(s, k);
     s.coins[k] += c.perSec * dt;
+    if (c.perSec > 0) s.career.mined[k] = true;
     revenuePerSec += c.revPerSec;
   }
   const costPerSec = fromGrid * tariff + fromGen * POWER.generator.fuel;
+  s.career.hash = Math.max(s.career.hash, hash);
+  if (hash > 0 && fromSun === demand) s.career.solar += dt;
+  award(s);
   if (demand > 0) for (const id in items) items[id].cost = (costPerSec * items[id].watts) / demand;
 
   s.stats = {
@@ -186,6 +194,13 @@ export function simulateOffline(s, seconds, rng = Math.random) {
   return KEYS.reduce((a, k) => a + (s.coins[k] - before[k]) * coinPrice(s, k), 0);
 }
 
+export function absenceReport(s, secs, rng = Math.random) {
+  const cash = s.money;
+  const previous = { ...s.career.unlocked };
+  const value = simulateOffline(s, secs, rng);
+  return { secs, value, cost: cash - s.money, badges: Object.keys(s.career.unlocked).filter(k => !previous[k]).length };
+}
+
 // ---- Actions (retournent null si OK, sinon un message d'erreur) ----
 export function placeItem(s, bi, type, x, z) {
   const b = s.buildings[bi], def = ITEMS[type], size = BUILDINGS[bi].size;
@@ -195,6 +210,8 @@ export function placeItem(s, bi, type, x, z) {
   if (s.money < def.price) return "Pas assez d'argent";
   s.money -= def.price;
   b.items.push({ id: s.nextId++, type, x, z, on: true, coin: defaultCoin(type) });
+  recordEstate(s);
+  award(s);
   return null;
 }
 
@@ -235,6 +252,8 @@ export function sellCoins(s, key = null) {
   let gain = 0;
   for (const k of key ? [key] : KEYS) { gain += s.coins[k] * coinPrice(s, k); s.coins[k] = 0; }
   s.money += gain;
+  s.career.sales += gain;
+  award(s);
   return gain;
 }
 
@@ -260,6 +279,8 @@ export function buyBuilding(s, bi) {
   if (b.unlocked) return 'Déjà acheté';
   if (s.money < BUILDINGS[bi].price) return "Pas assez d'argent";
   s.money -= BUILDINGS[bi].price; b.unlocked = true;
+  recordEstate(s);
+  award(s);
   return null;
 }
 
@@ -273,6 +294,10 @@ export function upgradeBreaker(s, bi) {
 }
 
 export function resetBreaker(s, bi) { s.buildings[bi].tripped = false; }
+
+export function ratedLoad(s, bi) {
+  return s.buildings[bi].items.reduce((w, it) => w + (it.on ? ITEMS[it.type].watts : 0), 0);
+}
 
 export function buyPower(s, kind) {
   const d = POWER[kind];
