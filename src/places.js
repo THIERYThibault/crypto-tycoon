@@ -64,13 +64,17 @@ function house(g, x, z, w, d, h, wall, roof, o = {}) {
       continue;
     }
     add(g, 1.0, 1.0, 0.06, 0xf4f1ea, wx, 1.5 + f * 2.4, fz - 0.01);
-    add(g, 0.82, 0.82, 0.07, litMat, wx, 1.5 + f * 2.4, fz - 0.02);
+    const wy = 1.5 + f * 2.4;
+    add(g, 0.82, 0.82, 0.07, litMat, wx, wy, fz - 0.02);
+    add(g, 0.06, 0.84, 0.05, 0xb2aa95, wx, wy, fz - 0.08);
+    add(g, 1.12, 0.09, 0.24, 0xa19a8b, wx, wy - 0.52, fz - 0.04);
   }
   if (o.chimney) add(g, 0.7, 2, 0.7, 0x8d4b3b, x + w * 0.75, h + 1.6, z + d / 2);
 }
 function warehouse(g, x, z, w, d, h, wall, bandColor, name) {
   add(g, w, h, d, wall, x + w / 2, h / 2, z + d / 2, { roughness: 0.7, metalness: 0.2 });
   add(g, w + 0.2, 0.25, d + 0.2, 0x4b5560, x + w / 2, h + 0.12, z + d / 2);
+  for (const edge of [0.16, w - 0.16]) add(g, 0.22, h, 0.22, 0x687785, x + edge, h / 2, z - 0.05);
   sign(g, name, w * 0.8, 1.3, bandColor, '#ffffff', x + w / 2, h - 1.0, z - 0.03, Math.PI, 60);
   for (let k = 0; k < 2; k++) {
     const dx = x + w * (k ? 0.72 : 0.28);
@@ -107,39 +111,57 @@ function lampPost(g, x, z, h = 5) {
 
 // ---------- Décor extérieur permanent (hors bâtiments) ----------
 export function createSurroundings(scene, originX) {
-  const g = new THREE.Group();
-  scene.add(g);
+  const sites = Array.from({ length: 4 }, () => new THREE.Group());
+  scene.add(...sites);
+  let g = sites[0];
   const spinners = [];
   const o = [0, 1, 2, 3].map(originX);
 
   // Garage : adossé à une maison de famille
-  house(g, -3.5, 6.5, 12, 7, 4.2, 0xe9d8bf, 0x8d4b3b, { chimney: true });
+  add(g, 24, 0.65, 29, 0x667953, 1, -0.45, 1.5);
+  add(g, 12, 0.10, 11, 0x8e8675, 3.5, -0.09, -5.5);
+  for (const [x, z, h] of [[-8, 5, 1.8], [-6, 10, 2.4], [10, 12, 2]]) {
+    cyl(g, 0.18, h, 0x66513c, x, h / 2 - 0.12, z);
+    const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), M(0x647d4c, { flatShading: true }));
+    crown.scale.set(1.5, 1.7, 1.3); crown.position.set(x, h + 0.6, z); g.add(crown);
+  }
+  house(g, -3.5, 7.1, 12, 6.5, 4.2, 0xe9d8bf, 0x8d4b3b, { chimney: true });
   add(g, 0.5, 0.3, 0.5, 0x5a3b22, -5.2, 0.15, -3.2);
   // haie, boîte aux lettres, voiture familiale
   for (let k = 0; k < 8; k++) add(g, 1.1, 0.8, 0.7, 0x2f6b34, -6 + k * 1.2, 0.4, 14.2, { roughness: 1 });
   add(g, 0.4, 0.5, 0.25, 0x1565c0, -6.4, 1.1, -8.5); cyl(g, 0.04, 1, 0x333333, -6.4, 0.5, -8.5, {}, 6);
   add(g, 2.2, 0.55, 1.05, 0xb71c1c, -7.5, 0.45, -5.2, { metalness: 0.5, roughness: 0.35 });
   add(g, 1.1, 0.4, 0.95, 0x1b2733, -7.6, 0.93, -5.2, { metalness: 0.7, roughness: 0.2 });
+  for (const dx of [-0.7, 0.7]) for (const dz of [-0.51, 0.51]) {
+    const tyre = cyl(g, 0.23, 0.16, 0x303232, -7.5 + dx, 0.10, -5.2 + dz);
+    tyre.rotation.x = Math.PI / 2;
+  }
 
-  // Sous-sol : maison avec cave (étage + perron)
-  house(g, o[1] - 3, 8.6, 14, 8, 5.2, 0xc9b79c, 0x5b4a46, { floors: 2, rh: 2.6, door: 0x2f4f6f, chimney: true });
-  for (let k = 0; k < 9; k++) add(g, 1.1, 0.7, 0.7, 0x3a7d3e, o[1] - 3 + k * 1.6, 0.35, 17.3, { roughness: 1 });
-  cyl(g, 0.5, 0.8, 0x6d4c41, o[1] + 12, 0.4, -3.4, {}, 10);
+  // Coupe de fondation : le plancher de la maison reste ouvert côté joueur.
+  g = sites[1];
+  add(g, 12, 0.75, 12, 0x736454, o[1] + 3.5, -0.44, 4);
+  add(g, 12, 1.85, 1.4, 0x71675d, o[1] + 3.5, 0.85, 9.47);
+  add(g, 12, 0.18, 1.65, 0xa8825e, o[1] + 3.5, 1.86, 9.2);
+  for (let k = 0; k < 8; k++) add(g, 0.17, 0.22, 1.5, 0x69513f, o[1] - 1.7 + k * 1.5, 1.66, 8.98);
 
   // Entrepôt : zone industrielle, voisins fictifs
-  const lot = new THREE.Mesh(new THREE.PlaneGeometry(26, 40), new THREE.MeshStandardMaterial({ color: 0x3a3e44, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1 }));
-  lot.rotation.x = -Math.PI / 2; lot.position.set(o[2] + 1, 0.02, 32); lot.receiveShadow = true;
+  g = sites[2];
+  add(g, 29, 0.72, 36, 0x646b6d, o[2] + 1, -0.41, 13);
+  const lot = new THREE.Mesh(new THREE.PlaneGeometry(26, 18), new THREE.MeshStandardMaterial({ color: 0x3a3e44, roughness: 0.95 }));
+  lot.rotation.x = -Math.PI / 2; lot.position.set(o[2] + 1, 0.02, 22); lot.receiveShadow = true;
   g.add(lot);
   for (let k = 0; k < 8; k++) add(g, 0.12, 0.01, 2.6, 0xe8e2c0, o[2] - 11 + k * 3, 0.03, 14.2);
   warehouse(g, o[2] - 10, 18, 7.5, 11, 6.5, 0xc8d3dc, '#c0392b', 'CHAUSSURES\nMARTIN');
   warehouse(g, o[2] - 2, 18, 7.5, 11, 7.2, 0xdfd6c4, '#1e7a46', 'MEUBLES\nDIRECT');
   warehouse(g, o[2] + 6, 18, 7.5, 11, 6, 0xb9c4d0, '#1565c0', 'LOGISTIQUE\n24/7');
-  truck(g, o[2] - 6, 15.5, 0xc0392b, Math.PI / 2 + 0.05);
-  truck(g, o[2] + 3, 15.2, 0x1e7a46, Math.PI / 2);
+  truck(g, o[2] - 6, 15.7, 0xc0392b);
+  truck(g, o[2] + 3, 15.7, 0x1e7a46);
   pallet(g, o[2] + 11, 15.5, 3); pallet(g, o[2] + 12.3, 15.8, 2, 0.3); pallet(g, o[2] - 11, 15.6, 2, 0.2);
   for (let k = 0; k < 3; k++) lampPost(g, o[2] - 10 + k * 10, 13.5);
 
   // Datacenter : campus technique clôturé
+  g = sites[3];
+  add(g, 53, 0.8, 69, 0x596970, o[3] + 18, -0.46, 32);
   const campus = new THREE.Mesh(new THREE.PlaneGeometry(50, 50), new THREE.MeshStandardMaterial({ color: 0x4b5157, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2 }));
   campus.rotation.x = -Math.PI / 2; campus.position.set(o[3] + 18, 0.04, 41.6); campus.receiveShadow = true;
   g.add(campus);
@@ -189,15 +211,15 @@ export function createSurroundings(scene, originX) {
   add(g, 3, 2.4, 2.6, 0xdfe5ea, cx - 5, 1.2, 6);
   add(g, 2.4, 0.8, 0.06, litMat, cx - 5, 1.6, 4.67);
   sign(g, 'ACCUEIL', 2.2, 0.4, '#0b1220', '#22e3ff', cx - 5, 2.6, 4.66, Math.PI, 56);
-  for (let k = 0; k < 5; k++) lampPost(g, cx - 4 + k * 8, 18.5, 6);
-  return { spinners };
+  for (let k = 0; k < 5; k++) lampPost(g, cx - 4 + k * 8, 16.9, 4);
+  return { sites, spinners };
 }
 
 // ---------- Aménagements intérieurs (dans la bande gauche et sur les murs) ----------
 export function buildInterior(bi, ox, size) {
   const g = new THREE.Group();
   const L = ox - 0.8; // axe de la bande gauche
-  const wallBack = size - 0.05;
+  const wallBack = size + 0.51;
 
   if (bi === 0) { // Garage : établi, outils, pneus
     add(g, 0.55, 0.07, 2.3, 0x9c6b3b, L, 0.82, 3.0);
@@ -235,8 +257,6 @@ export function buildInterior(bi, ox, size) {
     add(g, 3.4, 0.05, 0.4, 0x78828c, ox + size / 2 - 0.5, 1.4, wallBack - 0.2, { metalness: 0.6 });
     for (let k = 0; k < 4; k++) cyl(g, 0.1, 0.22, [0xe53935, 0x1e88e5, 0xfdd835, 0x43a047][k], ox + 1.4 + k * 0.7, 1.54, wallBack - 0.2, {}, 10);
     for (let k = 0; k < 3; k++) add(g, 0.7, 0.2, 0.04, 0x111111, ox + 1.6 + k * 2.4, 1.25, wallBack + 0.0).material = litMat; // soupiraux
-    cyl(g, 0.02, 0.4, 0x222222, ox + size / 2 - 1, 1.4, size / 2, {}, 6);
-    add(g, 0.18, 0.18, 0.18, 0xfff1c0, ox + size / 2 - 1, 1.2, size / 2, { emissive: 0xffd88a, emissiveIntensity: 1.2 });
   }
 
   if (bi === 2) { // Entrepôt : racks, rideaux métalliques, balisage

@@ -174,7 +174,7 @@ function renderSheet() {
       const b = s.buildings[i];
       add(card(d.name, `${d.size}×${d.size} cases · disjoncteur ${watts(d.breaker)}`,
         b.unlocked ? 'Voir' : `${fmt(d.price)} $`,
-        () => { if (b.unlocked) { bi = i; view.focusBuilding(i); renderChips(); openTab(null); } else if (result(sim.buyBuilding(s, i))) { toast(`${d.name} acheté !`, 'good'); refresh(); } },
+        () => { if (b.unlocked) { bi = i; view.focusBuilding(i); renderChips(); openTab(null); } else if (result(sim.buyBuilding(s, i))) { toast(`${d.name} acheté !`, 'good'); refresh(); renderChips(); } },
         !b.unlocked && s.money < d.price, b.unlocked ? '' : 'primary'));
     });
   } else if (tab === 'fleet') {

@@ -15,3 +15,5 @@ Test rapide en local (même Wi-Fi) : `npm run build && npx vite preview --host`,
 ## Mécaniques
 Machines (hashrate/watts/chaleur), refroidissement, disjoncteurs, solaire/batteries/groupe/réseau (pannes, heures pleines),
 marché fluctuant, difficulté croissante, 4 lieux à acheter, gains hors ligne (2 h max), sauvegarde locale.
+
+Chaque lieu se visite séparément via son bouton : garage avec jardin, cave en coupe, quai logistique et campus informatique. Les machines des autres lieux continuent à tourner. La grille apparaît pendant le placement ; l’onglet Énergie conserve les totaux du parc partagé représenté près du garage.

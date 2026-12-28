@@ -1,12 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { ITEMS, BUILDINGS } from './data.js';
-import { createEnvironment, groundTexture } from './environment.js';
 import { createSurroundings, buildInterior, litMat } from './places.js';
 import { buildItemMesh, solarPanel, batteryMesh, generatorMesh } from './models.js';
 
@@ -61,7 +56,7 @@ const floorTexture = () => noiseCanvas(256, '#5d646d', ['rgba(255,255,255,.07)',
 
 export function createScene(canvas, getState, onTap) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -72,13 +67,16 @@ export function createScene(canvas, getState, onTap) {
   const camera = new THREE.PerspectiveCamera(50, 1, 0.5, 420);
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
-  controls.maxPolarAngle = 1.4;
+  controls.enablePan = false;
+  controls.maxPolarAngle = Math.PI / 3;
+  controls.minAzimuthAngle = Math.PI * 0.65;
+  controls.maxAzimuthAngle = -Math.PI * 0.65;
   controls.minDistance = 4;
   controls.maxDistance = 60;
   controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
 
-  const ambient = new THREE.AmbientLight(0xffffff, 0.6);
-  const sunLight = new THREE.DirectionalLight(0xffffff, 1);
+  const ambient = new THREE.HemisphereLight(0xe2ebf3, 0xb2a392, 0.7);
+  const sunLight = new THREE.DirectionalLight(0xffe7c9, 1);
   sunLight.position.set(20, 40, 10);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(2048, 2048);
@@ -86,56 +84,24 @@ export function createScene(canvas, getState, onTap) {
   Object.assign(sunLight.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 120 });
   sunLight.target.position.set(10, 0, 5);
   scene.add(sunLight.target);
-  scene.fog = new THREE.Fog(0x87b6e8, 60, 340);
-  const env = createEnvironment(scene);
+  scene.background = new THREE.Color();
+  const contactShadow = new THREE.Mesh(new THREE.PlaneGeometry(220, 220), new THREE.ShadowMaterial({ opacity: 0.18 }));
+  contactShadow.rotation.x = -Math.PI / 2;
+  contactShadow.position.set(25, -0.88, 12);
+  contactShadow.receiveShadow = true;
+  scene.add(contactShadow);
   const surroundings = createSurroundings(scene, originX);
   const floorTex = floorTexture();
   scene.add(ambient, sunLight);
 
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshStandardMaterial({ map: groundTexture(), roughness: 1, metalness: 0 }));
-  ground.rotation.x = -Math.PI / 2;
-  ground.receiveShadow = true;
-  ground.position.y = -0.02;
-  scene.add(ground);
-
-  // Extérieurs : dalle béton continue, cour technique, route, arbres
-  const paveTex = floorTexture(); paveTex.repeat.set(40, 12);
-  const pave = new THREE.Mesh(new THREE.BoxGeometry(60, 0.06, 20), new THREE.MeshStandardMaterial({ map: paveTex, roughness: 0.95, color: 0xb8bcc2 }));
-  pave.position.set(24, -0.04, 0); pave.receiveShadow = true;
-  const yard = new THREE.Mesh(new THREE.BoxGeometry(60, 0.05, 11), new THREE.MeshStandardMaterial({ map: paveTex, roughness: 0.95, color: 0xb8bcc2 }));
-  yard.position.set(24, -0.035, -7); yard.receiveShadow = true;
-  const roadTex = noiseCanvas(256, '#2b2e33', ['rgba(255,255,255,.05)', 'rgba(0,0,0,.2)'], 5000);
-  roadTex.repeat.set(30, 2);
-  const road = new THREE.Mesh(new THREE.PlaneGeometry(200, 7), new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.9 }));
-  road.rotation.x = -Math.PI / 2; road.position.set(24, -0.01, -18);
-  road.receiveShadow = true;
-  scene.add(pave, yard, road);
-  for (let i = -8; i < 12; i++) {
-    const dash = new THREE.Mesh(new THREE.PlaneGeometry(2, 0.2), new THREE.MeshStandardMaterial({ color: 0xe8e2c0, roughness: 0.8 }));
-    dash.rotation.x = -Math.PI / 2; dash.position.set(i * 5, 0.0, -18);
-    scene.add(dash);
-  }
-  const fenceM = new THREE.MeshStandardMaterial({ color: 0x78909c, metalness: 0.7, roughness: 0.4 });
-  for (let x = -4; x <= 54; x += 2) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.0, 0.08), fenceM);
-    post.position.set(x, 0.5, -12); post.castShadow = true;
-    scene.add(post);
-  }
-  const rail = new THREE.Mesh(new THREE.BoxGeometry(58, 0.05, 0.04), fenceM);
-  rail.position.set(25, 0.85, -12);
-  scene.add(rail);
-
-  const rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: 4 });
-  const composer = new EffectComposer(renderer, rt);
-  composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.4, 0.5, 1.15);
-  composer.addPass(bloom);
-  composer.addPass(new OutputPass());
-
+  const backdrops = [0x84978d, 0x514e55, 0x87959e, 0x657f90].map(c => new THREE.Color(c));
+  const night = new THREE.Color(0x26313f);
+  let activeSite = 0;
   let world = new THREE.Group();
   scene.add(world);
   const itemViews = new Map();
-  const floors = [];
+  const rooms = [];
+  const grids = [];
   const cableMats = [];
   const panelLeds = [];
   const pickables = [];
@@ -150,48 +116,53 @@ export function createScene(canvas, getState, onTap) {
     scene.remove(world);
     world = new THREE.Group();
     scene.add(world);
-    itemViews.clear(); floors.length = 0; cableMats.length = 0; panelLeds.length = 0; pickables.length = 0; lamps.length = 0;
+    itemViews.clear(); rooms.length = grids.length = 0; cableMats.length = 0; panelLeds.length = 0; pickables.length = 0; lamps.length = 0;
 
     BUILDINGS.forEach((def, bi) => {
+      const room = new THREE.Group();
+      world.add(room);
+      rooms.push(room);
+      room.visible = bi === activeSite;
       const b = s.buildings[bi], ox = originX(bi), size = def.size;
       const tex = floorTex.clone(); tex.needsUpdate = true; tex.repeat.set(size / 1.5, size / 1.5);
       const floor = box(size, 0.1, size, b.unlocked ? [0xffffff, 0xd9cbb2, 0xc9d3dc, 0xe8f6ff][bi] : 0x3b3f44, b.unlocked ? { map: tex } : {});
       floor.receiveShadow = true;
       floor.position.set(ox + size / 2, -0.05, size / 2);
       floor.userData = { bi, floor: true, locked: !b.unlocked };
-      world.add(floor); pickables.push(floor);
+      room.add(floor); pickables.push(floor);
       if (b.unlocked) {
         const st = floorTex.clone(); st.needsUpdate = true; st.repeat.set(0.8, size / 1.5);
         const strip = box(1.2, 0.1, size, 0xffffff, { map: st });
         strip.position.set(ox - 0.6, -0.05, size / 2);
         strip.receiveShadow = true;
-        world.add(strip);
+        room.add(strip);
       }
       if (!b.unlocked) {
         const sp = sprite(`${def.name}\n🔒 ${def.price.toLocaleString('fr-FR')} $`, '#ffd54f');
         sp.position.set(ox + size / 2, 2, size / 2);
-        world.add(sp);
+        room.add(sp);
         return;
       }
       const lamp = new THREE.PointLight(0xffd8a8, 0, size * 2.2, 1.5);
       lamp.position.set(ox + size / 2, 3, size / 2);
-      world.add(lamp); lamps.push(lamp);
-      const bulb = box(1.2, 0.06, 0.3, 0xffffff, { emissive: 0xffe0b0, emissiveIntensity: 0.6 });
-      bulb.position.set(ox + size / 2, 2.6, size / 2);
-      world.add(bulb);
+      room.add(lamp); lamps.push(lamp);
       const grid = new THREE.GridHelper(size, size, 0x333a44, 0x4a525c);
       grid.position.set(ox + size / 2, 0.03, size / 2);
-      world.add(grid);
+      grid.visible = !!ghost.userData.active;
+      grids.push(grid);
+      room.add(grid);
       const wallColor = [0x7c8794, 0x9c8f7d, 0x6f8294, 0xcfd8e0][bi];
-      const back = box(size + 1.4, 1.6, 0.2, wallColor); back.position.set(ox + size / 2 - 0.5, 0.8, size + 0.1);
-      const right = box(0.2, 1.6, size, wallColor); right.position.set(ox + size + 0.1, 0.8, size / 2);
-      const left = box(0.2, 1.6, size, wallColor); left.position.set(ox - 1.2, 0.8, size / 2);
-      world.add(back, right, left);
+      const ledge = box(size + 1.2, 0.1, 0.56, wallColor);
+      ledge.position.set(ox + size / 2 - 0.6, -0.05, size + 0.28);
+      const back = box(size + 1.4, 1.6, 0.2, wallColor); back.position.set(ox + size / 2 - 0.5, 0.8, size + 0.66);
+      const right = box(0.2, 1.6, size + 0.56, wallColor); right.position.set(ox + size + 0.1, 0.8, size / 2 + 0.28);
+      const left = box(0.2, 1.6, size + 0.56, wallColor); left.position.set(ox - 1.2, 0.8, size / 2 + 0.28);
+      room.add(ledge, back, right, left);
       for (const w of [back, right, left]) {
         const sz = w.geometry.parameters;
-        const trim = new THREE.Mesh(new THREE.BoxGeometry(sz.width + 0.02, 0.05, sz.depth + 0.02), new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00e5ff, emissiveIntensity: 0.6 }));
+        const trim = box(sz.width + 0.02, 0.05, sz.depth + 0.02, [0x82694f, 0x65513f, 0x485965, 0x3f5560][bi]);
         trim.position.copy(w.position); trim.position.y = 1.62;
-        world.add(trim);
+        room.add(trim);
       }
 
       const panel = box(0.2, 1.2, 0.7, 0x607d8b);
@@ -199,70 +170,76 @@ export function createScene(canvas, getState, onTap) {
       panel.userData = { bi, panel: true };
       const pled = box(0.05, 0.15, 0.15, 0x00ff00, { emissive: 0x00ff00 });
       pled.position.set(ox - 0.88, 1.0, 0.8);
-      world.add(panel, pled); pickables.push(panel);
+      room.add(panel, pled); pickables.push(panel);
       panelLeds.push({ bi, led: pled });
 
-      world.add(buildInterior(bi, ox, size));
+      room.add(buildInterior(bi, ox, size));
       const hazard = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), new THREE.MeshBasicMaterial({ map: hazardTex() }));
       hazard.rotation.x = -Math.PI / 2; hazard.position.set(ox - 0.6, 0.012, 0.8);
-      world.add(hazard);
+      room.add(hazard);
       const ext = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.4, 10), new THREE.MeshStandardMaterial({ color: 0xd32f2f, roughness: 0.4 }));
-      ext.position.set(ox - 0.6, 0.25, 1.5); ext.castShadow = true; world.add(ext);
+      ext.position.set(ox - 0.6, 0.25, 1.5); ext.castShadow = true; room.add(ext);
 
       const cableMat = new THREE.MeshStandardMaterial({ color: 0xffa000, emissive: 0x442200 });
       cableMats.push({ bi, mat: cableMat });
       const seg = (x1, z1, x2, z2) => {
         const m = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(x2 - x1) + 0.06, 0.05, Math.abs(z2 - z1) + 0.06), cableMat);
         m.position.set((x1 + x2) / 2, 0.04, (z1 + z2) / 2);
-        world.add(m);
+        room.add(m);
       };
-      const zs = new Set();
+      const rows = new Map();
       for (const it of b.items) {
-        seg(ox - 0.4, it.z + 0.5, ox + it.x + 0.5, it.z + 0.5);
-        zs.add(it.z + 0.5);
+        rows.set(it.z, Math.max(it.x, rows.get(it.z) ?? -1));
       }
-      if (zs.size) { const all = [...zs, 0.8]; seg(ox - 0.4, Math.min(...all), ox - 0.4, Math.max(...all)); }
+      for (const [z, x] of rows) seg(ox - 0.4, z + 0.5, ox + x + 0.5, z + 0.5);
+      if (rows.size) { const all = [...rows.keys()].map(z => z + 0.5).concat(0.8); seg(ox - 0.4, Math.min(...all), ox - 0.4, Math.max(...all)); }
 
       for (const it of b.items) {
         const m = buildItemMesh(it.type);
         m.position.set(ox + it.x + 0.5, 0, it.z + 0.5);
         m.traverse((o) => { o.userData.itemId = it.id; });
         m.userData.itemId = it.id; m.userData.bi = bi; m.userData.item = it;
-        world.add(m); itemViews.set(it.id, m); pickables.push(m);
+        room.add(m); itemViews.set(it.id, m); pickables.push(m);
       }
     });
 
     // Cour technique : panneaux solaires, batteries, groupe électrogène
-    for (let i = 0; i < s.power.solar; i++) {
+    // Aperçu borné du parc partagé ; les totaux réels restent dans Énergie.
+    for (let i = 0; i < Math.min(30, s.power.solar); i++) {
       const p = solarPanel();
       p.position.set(-1 + (i % 10) * 1.0, 0, -3 - Math.floor(i / 10) * 1.0);
-      world.add(p);
+      rooms[0].add(p);
     }
-    for (let i = 0; i < s.power.battery; i++) {
+    for (let i = 0; i < Math.min(10, s.power.battery); i++) {
       const b = batteryMesh();
       b.position.set(-1 + i * 0.9, 0, -7);
-      world.add(b);
+      rooms[0].add(b);
     }
     if (s.power.generator) {
       const g = generatorMesh();
-      g.position.set(8, 0, -7);
-      world.add(g);
+      g.position.set(8.5, 0, -7);
+      rooms[0].add(g);
     }
   }
 
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     renderer.setSize(w, h, false);
-    composer.setPixelRatio(renderer.getPixelRatio());
-    composer.setSize(w, h);
     camera.aspect = w / h; camera.updateProjectionMatrix();
   }
   addEventListener('resize', resize);
 
   function focusBuilding(i) {
     const ox = originX(i), size = BUILDINGS[i].size;
+    activeSite = i;
+    surroundings.sites.forEach((site, j) => { site.visible = rooms[j].visible = i === j; });
+    ghost.visible = false;
+    controls.maxDistance = size * 3.4;
+    sunLight.target.position.set(ox + size / 2, 0, size / 2);
+    sunLight.position.copy(sunLight.target.position).add(new THREE.Vector3(-12, 25, -8));
     controls.target.set(ox + size / 2, 0, size / 2);
-    camera.position.set(ox + size / 2, size * 1.6, -size * 0.6);
+    camera.position.set(ox + size * 1.03, size * 1.55, -size * 1.15);
+    controls.update();
   }
 
   // Tap vs glisser
@@ -273,7 +250,7 @@ export function createScene(canvas, getState, onTap) {
     const r = canvas.getBoundingClientRect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    const hit = ray.intersectObjects(pickables, true)[0];
+    const hit = ray.intersectObjects(pickables.filter(o => o.parent === rooms[activeSite]), true)[0];
     if (!hit) return null;
     let o = hit.object;
     while (o && o.userData.itemId === undefined && !o.userData.floor && !o.userData.panel) o = o.parent;
@@ -302,17 +279,15 @@ export function createScene(canvas, getState, onTap) {
     } else ghost.visible = false;
   });
 
-  let clock = 0;
   function update(dt, s) {
-    clock += dt;
     const sun = s.stats.sun ?? 0;
-    env.update(dt, sun, (s.time % 240) / 240);
-    ambient.intensity = 0.2 + 0.3 * sun;
-    sunLight.intensity = 0.15 + 0.75 * sun;
-    scene.fog.color.copy(env.fogColor);
-    litMat.emissiveIntensity = 0.1 + Math.max(0, 1 - sun * 1.6) * 1.4;
-    for (const sp of surroundings.spinners) sp.mesh.rotation[sp.axis || 'y'] += dt * sp.speed;
-    for (const l of lamps) l.intensity = 6 * (1 - sun) + 1.5;
+    const daylight = activeSite === 1 ? 0.32 : sun;
+    scene.background.copy(night).lerp(backdrops[activeSite], 0.24 + 0.76 * daylight);
+    ambient.intensity = 0.52 + 0.32 * daylight;
+    sunLight.intensity = 0.32 + 0.85 * daylight;
+    litMat.emissiveIntensity = 0.04 + (1 - daylight) * 0.24;
+    if (activeSite === 3) for (const sp of surroundings.spinners) sp.mesh.rotation[sp.axis || 'y'] += dt * sp.speed;
+    for (const l of lamps) l.intensity = 0.5 + 1.4 * (1 - daylight);
 
     s.buildings.forEach((b, bi) => {
       const info = s.stats.info?.[bi];
@@ -334,11 +309,12 @@ export function createScene(canvas, getState, onTap) {
       if (cm) cm.mat.emissive.setHex(b.tripped ? 0x000000 : 0x663300);
     });
     controls.update();
-    composer.render();
+    renderer.render(scene, camera);
   }
 
   function setGhost(active, type) {
     ghost.userData.active = active;
+    for (const grid of grids) grid.visible = active;
     ghost.visible = false;
     if (type) ghost.material.color.setHex(ITEMS[type].color);
   }
