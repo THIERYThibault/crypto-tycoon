@@ -348,11 +348,16 @@ function renderChips() {
 function updateHud() {
   const st = s.stats, b = s.buildings[bi];
   $('money').textContent = s.dev ? '∞ $' : fmt(s.money) + ' $';
-  $('coins').textContent = `≈ ${fmt(sim.portfolioValue(s))} $`;
-  $('power').textContent = `⚡ ${watts(st.demand ?? 0)}${s.grid.down > 0 ? ' · PANNE' : ''} · +${fmt(st.revenuePerSec ?? 0)} $/s · −${fmt(st.costPerSec ?? 0)} $/s`;
+  $('coins').textContent = `${fmt(sim.portfolioValue(s))} $`;
+  $('power').textContent = `⚡ ${watts(st.demand ?? 0)}${s.grid.down > 0 ? ' · PANNE' : ''}`;
+  $('power').classList.toggle('bad', s.grid.down > 0);
+  const net = (st.revenuePerSec ?? 0) - (st.costPerSec ?? 0);
+  $('net').textContent = `${net >= 0 ? '▲ +' : '▼ −'}${fmt(Math.abs(net))} $/s`;
+  $('net').className = 'pill ' + (net >= 0 ? 'pos' : 'neg');
   $('temp').textContent = `🌡 ${b.temp.toFixed(0)}°C${b.tripped ? ' ⚠️' : ''}`;
+  $('temp').classList.toggle('bad', b.temp > 70 || b.tripped);
   const hour = Math.floor(((s.time % DAY_LENGTH) / DAY_LENGTH) * 24);
-  $('clock').textContent = `${hour}h`;
+  $('clock').textContent = `${hour >= 6 && hour < 19 ? '☀️' : '🌙'} ${String(hour).padStart(2, '0')}h`;
 }
 
 // ---------- Boucle ----------

@@ -6,6 +6,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { ITEMS, BUILDINGS } from './data.js';
+import { createEnvironment, groundTexture } from './environment.js';
 import { buildItemMesh, solarPanel, batteryMesh, generatorMesh } from './models.js';
 
 export const originX = (i) => BUILDINGS.slice(0, i).reduce((a, b) => a + b.size + 4, 0);
@@ -42,8 +43,16 @@ function noiseCanvas(size, base, speck, count, line) {
   t.anisotropy = 4;
   return t;
 }
+const hazardTex = () => {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#f2c200'; g.fillRect(0, 0, 128, 128);
+  g.fillStyle = '#16181c';
+  for (let i = -128; i < 256; i += 32) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 16, 0); g.lineTo(i + 144, 128); g.lineTo(i + 128, 128); g.fill(); }
+  g.strokeStyle = '#16181c'; g.lineWidth = 6; g.strokeRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+};
 const floorTexture = () => noiseCanvas(256, '#5d646d', ['rgba(255,255,255,.07)', 'rgba(0,0,0,.09)', 'rgba(40,40,50,.12)'], 5000, 'rgba(0,0,0,.45)');
-const grassTexture = () => { const t = noiseCanvas(256, '#2d4a2a', ['#3b6034', '#25401f', '#46703b', '#1e3319'], 9000); t.repeat.set(120, 120); return t; };
 
 export function createScene(canvas, getState, onTap) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -55,7 +64,7 @@ export function createScene(canvas, getState, onTap) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = 0.35;
-  const camera = new THREE.PerspectiveCamera(50, 1, 0.5, 300);
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.5, 420);
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.maxPolarAngle = 1.4;
@@ -72,11 +81,12 @@ export function createScene(canvas, getState, onTap) {
   Object.assign(sunLight.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 120 });
   sunLight.target.position.set(10, 0, 5);
   scene.add(sunLight.target);
-  scene.fog = new THREE.Fog(0x87b6e8, 40, 140);
+  scene.fog = new THREE.Fog(0x87b6e8, 60, 340);
+  const env = createEnvironment(scene);
   const floorTex = floorTexture();
   scene.add(ambient, sunLight);
 
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ map: grassTexture(), roughness: 1, metalness: 0 }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshStandardMaterial({ map: groundTexture(), roughness: 1, metalness: 0 }));
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   ground.position.y = -0.02;
@@ -98,19 +108,6 @@ export function createScene(canvas, getState, onTap) {
     const dash = new THREE.Mesh(new THREE.PlaneGeometry(2, 0.2), new THREE.MeshStandardMaterial({ color: 0xe8e2c0, roughness: 0.8 }));
     dash.rotation.x = -Math.PI / 2; dash.position.set(i * 5, 0.0, -18);
     scene.add(dash);
-  }
-  const trunkM = new THREE.MeshStandardMaterial({ color: 0x5d4037, roughness: 1 });
-  const leafMs = [0x2e7d32, 0x388e3c, 0x1b5e20].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9 }));
-  const seed = (n) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
-  for (let i = 0; i < 70; i++) {
-    const x = -20 + seed(i) * 110, z = 14 + seed(i + 100) * 40;
-    const h = 1.6 + seed(i + 200) * 1.6;
-    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, h * 0.5, 6), trunkM);
-    tr.position.set(x, h * 0.25, z);
-    const crown = new THREE.Mesh(new THREE.ConeGeometry(0.9 + seed(i + 300) * 0.5, h, 7), leafMs[i % 3]);
-    crown.position.set(x, h * 0.5 + h * 0.4, z);
-    tr.castShadow = crown.castShadow = true;
-    scene.add(tr, crown);
   }
   const fenceM = new THREE.MeshStandardMaterial({ color: 0x78909c, metalness: 0.7, roughness: 0.4 });
   for (let x = -4; x <= 54; x += 2) {
@@ -173,7 +170,7 @@ export function createScene(canvas, getState, onTap) {
       const lamp = new THREE.PointLight(0xffd8a8, 0, size * 2.2, 1.5);
       lamp.position.set(ox + size / 2, 3, size / 2);
       world.add(lamp); lamps.push(lamp);
-      const bulb = box(1.2, 0.06, 0.3, 0xffffff, { emissive: 0xffe0b0, emissiveIntensity: 1.5 });
+      const bulb = box(1.2, 0.06, 0.3, 0xffffff, { emissive: 0xffe0b0, emissiveIntensity: 0.6 });
       bulb.position.set(ox + size / 2, 2.6, size / 2);
       world.add(bulb);
       const grid = new THREE.GridHelper(size, size, 0x333a44, 0x4a525c);
@@ -198,6 +195,38 @@ export function createScene(canvas, getState, onTap) {
       pled.position.set(ox - 0.88, 1.0, 0.8);
       world.add(panel, pled); pickables.push(panel);
       panelLeds.push({ bi, led: pled });
+
+      // Décor : fenêtres, tuyaux, zone de danger, extincteur, affiche, bbidons extérieurs
+      const winM = new THREE.MeshStandardMaterial({ color: 0x9fd8ff, emissive: 0x4aa8ff, emissiveIntensity: 0.5, roughness: 0.1, metalness: 0.3 });
+      const frameM = new THREE.MeshStandardMaterial({ color: 0x2b323b, roughness: 0.6 });
+      const nW = Math.max(2, Math.floor(size / 3));
+      for (let k = 0; k < nW; k++) {
+        const wx = ox + (k + 0.5) * (size / nW) - 0.5;
+        const pane = box(1.1, 0.55, 0.03, 0x9fd8ff, { emissive: 0x4aa8ff, emissiveIntensity: 0.5, roughness: 0.1 });
+        pane.material = winM; pane.position.set(wx, 1.0, size - 0.01);
+        const fr = box(1.25, 0.7, 0.02, 0x2b323b); fr.position.set(wx, 1.0, size - 0.025);
+        world.add(fr, pane);
+      }
+      const pipeM = new THREE.MeshStandardMaterial({ color: 0x8a96a3, metalness: 0.8, roughness: 0.35 });
+      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, size, 10), pipeM);
+      pipe.rotation.z = Math.PI / 2; pipe.position.set(ox + size / 2 - 0.5, 1.35, size - 0.12);
+      const pipe2 = pipe.clone(); pipe2.position.y = 1.2; pipe2.material = new THREE.MeshStandardMaterial({ color: 0xd84a3a, metalness: 0.5, roughness: 0.4 });
+      world.add(pipe, pipe2);
+      const hazard = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), new THREE.MeshBasicMaterial({ map: hazardTex() }));
+      hazard.rotation.x = -Math.PI / 2; hazard.position.set(ox - 0.6, 0.012, 0.8);
+      world.add(hazard);
+      const ext = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.4, 10), new THREE.MeshStandardMaterial({ color: 0xd32f2f, roughness: 0.4 }));
+      ext.position.set(ox - 0.6, 0.25, 1.8); ext.castShadow = true; world.add(ext);
+      const poster = sprite('CRYPTO FARM\nMINING', '#22e3ff'); poster.scale.set(1.6, 0.8, 1); poster.position.set(ox + size - 1.4, 1.0, size - 0.1);
+      world.add(poster);
+      const crateM = new THREE.MeshStandardMaterial({ color: 0xa1783f, roughness: 0.9 });
+      for (let k = 0; k < 4; k++) {
+        const cr = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.6, 0.8), crateM);
+        cr.position.set(ox + size + 0.9 + (k % 2) * 0.85, 0.3 + (k > 1 ? 0.6 : 0), 1.2 + (k % 2) * 0.1); cr.castShadow = true;
+        world.add(cr);
+      }
+      const bd = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.85, 12), new THREE.MeshStandardMaterial({ color: 0x1565c0, roughness: 0.5, metalness: 0.3 }));
+      bd.position.set(ox + size + 1.0, 0.42, size - 1.5); bd.castShadow = true; world.add(bd);
 
       const cableMat = new THREE.MeshStandardMaterial({ color: 0xffa000, emissive: 0x442200 });
       cableMats.push({ bi, mat: cableMat });
@@ -292,15 +321,14 @@ export function createScene(canvas, getState, onTap) {
     } else ghost.visible = false;
   });
 
-  const day = new THREE.Color(0x87b6e8), night = new THREE.Color(0x0b1020);
   let clock = 0;
   function update(dt, s) {
     clock += dt;
     const sun = s.stats.sun ?? 0;
-    scene.background = day.clone().lerp(night, 1 - sun);
+    env.update(dt, sun, (s.time % 240) / 240);
     ambient.intensity = 0.2 + 0.3 * sun;
     sunLight.intensity = 0.15 + 0.75 * sun;
-    scene.fog.color.copy(scene.background);
+    scene.fog.color.copy(env.fogColor);
     for (const l of lamps) l.intensity = 6 * (1 - sun) + 1.5;
 
     s.buildings.forEach((b, bi) => {
