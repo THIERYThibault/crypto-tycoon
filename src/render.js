@@ -7,6 +7,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { ITEMS, BUILDINGS } from './data.js';
 import { createEnvironment, groundTexture } from './environment.js';
+import { createSurroundings, buildInterior, litMat } from './places.js';
 import { buildItemMesh, solarPanel, batteryMesh, generatorMesh } from './models.js';
 
 export const originX = (i) => BUILDINGS.slice(0, i).reduce((a, b) => a + b.size + 4, 0);
@@ -16,13 +17,17 @@ const box = (w, h, d, color, opts = {}) =>
 
 function sprite(text, color = '#fff') {
   const c = document.createElement('canvas');
-  c.width = 256; c.height = 128;
+  c.width = 384; c.height = 160;
   const g = c.getContext('2d');
-  g.fillStyle = 'rgba(0,0,0,.65)'; g.fillRect(0, 0, 256, 128);
-  g.fillStyle = color; g.font = 'bold 34px sans-serif'; g.textAlign = 'center';
-  text.split('\n').forEach((l, i) => g.fillText(l, 128, 52 + i * 42));
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c) }));
-  sp.scale.set(4, 2, 1);
+  g.fillStyle = 'rgba(8,14,30,.78)';
+  g.beginPath(); g.roundRect(6, 6, 372, 148, 32); g.fill();
+  g.strokeStyle = 'rgba(34,227,255,.7)'; g.lineWidth = 4; g.stroke();
+  g.fillStyle = color; g.font = '800 44px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const lines = text.split('\n');
+  lines.forEach((l, i) => g.fillText(l, 192, 80 + (i - (lines.length - 1) / 2) * 54));
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
+  sp.renderOrder = 10;
+  sp.scale.set(3, 1.25, 1);
   return sp;
 }
 
@@ -83,6 +88,7 @@ export function createScene(canvas, getState, onTap) {
   scene.add(sunLight.target);
   scene.fog = new THREE.Fog(0x87b6e8, 60, 340);
   const env = createEnvironment(scene);
+  const surroundings = createSurroundings(scene, originX);
   const floorTex = floorTexture();
   scene.add(ambient, sunLight);
 
@@ -149,7 +155,7 @@ export function createScene(canvas, getState, onTap) {
     BUILDINGS.forEach((def, bi) => {
       const b = s.buildings[bi], ox = originX(bi), size = def.size;
       const tex = floorTex.clone(); tex.needsUpdate = true; tex.repeat.set(size / 1.5, size / 1.5);
-      const floor = box(size, 0.1, size, b.unlocked ? 0xffffff : 0x3b3f44, b.unlocked ? { map: tex } : {});
+      const floor = box(size, 0.1, size, b.unlocked ? [0xffffff, 0xd9cbb2, 0xc9d3dc, 0xe8f6ff][bi] : 0x3b3f44, b.unlocked ? { map: tex } : {});
       floor.receiveShadow = true;
       floor.position.set(ox + size / 2, -0.05, size / 2);
       floor.userData = { bi, floor: true, locked: !b.unlocked };
@@ -176,7 +182,7 @@ export function createScene(canvas, getState, onTap) {
       const grid = new THREE.GridHelper(size, size, 0x333a44, 0x4a525c);
       grid.position.set(ox + size / 2, 0.03, size / 2);
       world.add(grid);
-      const wallColor = 0x7c8794;
+      const wallColor = [0x7c8794, 0x9c8f7d, 0x6f8294, 0xcfd8e0][bi];
       const back = box(size + 1.4, 1.6, 0.2, wallColor); back.position.set(ox + size / 2 - 0.5, 0.8, size + 0.1);
       const right = box(0.2, 1.6, size, wallColor); right.position.set(ox + size + 0.1, 0.8, size / 2);
       const left = box(0.2, 1.6, size, wallColor); left.position.set(ox - 1.2, 0.8, size / 2);
@@ -196,37 +202,12 @@ export function createScene(canvas, getState, onTap) {
       world.add(panel, pled); pickables.push(panel);
       panelLeds.push({ bi, led: pled });
 
-      // Décor : fenêtres, tuyaux, zone de danger, extincteur, affiche, bbidons extérieurs
-      const winM = new THREE.MeshStandardMaterial({ color: 0x9fd8ff, emissive: 0x4aa8ff, emissiveIntensity: 0.5, roughness: 0.1, metalness: 0.3 });
-      const frameM = new THREE.MeshStandardMaterial({ color: 0x2b323b, roughness: 0.6 });
-      const nW = Math.max(2, Math.floor(size / 3));
-      for (let k = 0; k < nW; k++) {
-        const wx = ox + (k + 0.5) * (size / nW) - 0.5;
-        const pane = box(1.1, 0.55, 0.03, 0x9fd8ff, { emissive: 0x4aa8ff, emissiveIntensity: 0.5, roughness: 0.1 });
-        pane.material = winM; pane.position.set(wx, 1.0, size - 0.01);
-        const fr = box(1.25, 0.7, 0.02, 0x2b323b); fr.position.set(wx, 1.0, size - 0.025);
-        world.add(fr, pane);
-      }
-      const pipeM = new THREE.MeshStandardMaterial({ color: 0x8a96a3, metalness: 0.8, roughness: 0.35 });
-      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, size, 10), pipeM);
-      pipe.rotation.z = Math.PI / 2; pipe.position.set(ox + size / 2 - 0.5, 1.35, size - 0.12);
-      const pipe2 = pipe.clone(); pipe2.position.y = 1.2; pipe2.material = new THREE.MeshStandardMaterial({ color: 0xd84a3a, metalness: 0.5, roughness: 0.4 });
-      world.add(pipe, pipe2);
+      world.add(buildInterior(bi, ox, size));
       const hazard = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), new THREE.MeshBasicMaterial({ map: hazardTex() }));
       hazard.rotation.x = -Math.PI / 2; hazard.position.set(ox - 0.6, 0.012, 0.8);
       world.add(hazard);
       const ext = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.4, 10), new THREE.MeshStandardMaterial({ color: 0xd32f2f, roughness: 0.4 }));
-      ext.position.set(ox - 0.6, 0.25, 1.8); ext.castShadow = true; world.add(ext);
-      const poster = sprite('CRYPTO FARM\nMINING', '#22e3ff'); poster.scale.set(1.6, 0.8, 1); poster.position.set(ox + size - 1.4, 1.0, size - 0.1);
-      world.add(poster);
-      const crateM = new THREE.MeshStandardMaterial({ color: 0xa1783f, roughness: 0.9 });
-      for (let k = 0; k < 4; k++) {
-        const cr = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.6, 0.8), crateM);
-        cr.position.set(ox + size + 0.9 + (k % 2) * 0.85, 0.3 + (k > 1 ? 0.6 : 0), 1.2 + (k % 2) * 0.1); cr.castShadow = true;
-        world.add(cr);
-      }
-      const bd = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.85, 12), new THREE.MeshStandardMaterial({ color: 0x1565c0, roughness: 0.5, metalness: 0.3 }));
-      bd.position.set(ox + size + 1.0, 0.42, size - 1.5); bd.castShadow = true; world.add(bd);
+      ext.position.set(ox - 0.6, 0.25, 1.5); ext.castShadow = true; world.add(ext);
 
       const cableMat = new THREE.MeshStandardMaterial({ color: 0xffa000, emissive: 0x442200 });
       cableMats.push({ bi, mat: cableMat });
@@ -237,10 +218,10 @@ export function createScene(canvas, getState, onTap) {
       };
       const zs = new Set();
       for (const it of b.items) {
-        seg(ox - 0.9, it.z + 0.5, ox + it.x + 0.5, it.z + 0.5);
+        seg(ox - 0.4, it.z + 0.5, ox + it.x + 0.5, it.z + 0.5);
         zs.add(it.z + 0.5);
       }
-      if (zs.size) { const all = [...zs, 0.8]; seg(ox - 0.9, Math.min(...all), ox - 0.9, Math.max(...all)); }
+      if (zs.size) { const all = [...zs, 0.8]; seg(ox - 0.4, Math.min(...all), ox - 0.4, Math.max(...all)); }
 
       for (const it of b.items) {
         const m = buildItemMesh(it.type);
@@ -329,6 +310,8 @@ export function createScene(canvas, getState, onTap) {
     ambient.intensity = 0.2 + 0.3 * sun;
     sunLight.intensity = 0.15 + 0.75 * sun;
     scene.fog.color.copy(env.fogColor);
+    litMat.emissiveIntensity = 0.1 + Math.max(0, 1 - sun * 1.6) * 1.4;
+    for (const sp of surroundings.spinners) sp.mesh.rotation[sp.axis || 'y'] += dt * sp.speed;
     for (const l of lamps) l.intensity = 6 * (1 - sun) + 1.5;
 
     s.buildings.forEach((b, bi) => {

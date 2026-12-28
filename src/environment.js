@@ -170,21 +170,6 @@ export function createEnvironment(scene) {
   }
   root.add(towers);
 
-  const hMap = win.map.clone(), hEmi = win.emissive.clone();
-  hMap.repeat.set(0.5, 0.3); hEmi.repeat.set(0.5, 0.3); hMap.needsUpdate = hEmi.needsUpdate = true;
-  const houseWall = new THREE.MeshStandardMaterial({ map: hMap, emissiveMap: hEmi, emissive: 0xffffff, emissiveIntensity: 0, color: 0xe6dccb, roughness: 0.85 });
-  const roofM = new THREE.MeshStandardMaterial({ color: 0x8d4b3b, roughness: 0.85 });
-  const houses = [[-14, 26], [-4, 32], [10, 30], [30, 34], [44, 28], [58, 33], [-24, 36], [70, 30]];
-  houses.forEach(([x, z], i) => {
-    const w = 6 + rnd(i) * 2, d = 5 + rnd(i + 9) * 2, h = 3.2 + rnd(i + 3);
-    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), houseWall);
-    body.position.set(x, h / 2, z);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.78, 2.2, 4), roofM);
-    roof.rotation.y = Math.PI / 4; roof.scale.set(w / Math.max(w, d), 1, d / Math.max(w, d)); roof.position.set(x, h + 1.1, z);
-    body.castShadow = roof.castShadow = true;
-    root.add(body, roof);
-  });
-
   // Arbres instanciés
   const pineTrunk = new THREE.MeshStandardMaterial({ color: 0x5d4037, roughness: 1 });
   const N = 260;
@@ -195,9 +180,9 @@ export function createEnvironment(scene) {
   const col = new THREE.Color();
   let tn = 0, pn = 0, rn = 0;
   for (let i = 0; i < N; i++) {
-    let x = -90 + rnd(i * 2) * 250, z = 12 + rnd(i * 2 + 1) * 80;
+    let x = -90 + rnd(i * 2) * 250, z = 20 + rnd(i * 2 + 1) * 80;
     if (rnd(i + 900) > 0.65) z = -30 - rnd(i + 950) * 60;
-    if (z > 18 && z < 40 && houses.some(([hx, hz]) => Math.abs(hx - x) < 7 && Math.abs(hz - z) < 6)) continue;
+    if (z > 0 && x > 20 && x < 95 && z < 70) continue;
     const h = 2 + rnd(i + 200) * 2.6;
     dummy.rotation.set(0, 0, 0);
     dummy.position.set(x, h * 0.2, z); dummy.scale.set(1, h * 0.4, 1); dummy.updateMatrix();
@@ -221,7 +206,7 @@ export function createEnvironment(scene) {
   // Buissons, rochers et fleurs
   const bushes = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.5, 1), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), 120);
   for (let i = 0; i < 120; i++) {
-    const x = -20 + rnd(i + 11) * 100, z = i % 2 ? 12.5 + rnd(i) * 4 : -24 - rnd(i) * 6;
+    const x = -20 + rnd(i + 11) * 100, z = i % 2 && x < 20 ? 18 + rnd(i) * 8 : -24 - rnd(i) * 6;
     const s = 0.6 + rnd(i + 5) * 0.8;
     dummy.position.set(x, s * 0.3, z); dummy.scale.set(s, s * 0.7, s); dummy.updateMatrix();
     bushes.setMatrixAt(i, dummy.matrix);
@@ -231,14 +216,14 @@ export function createEnvironment(scene) {
   const rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.5, 0), new THREE.MeshStandardMaterial({ color: 0x7b8088, roughness: 1, flatShading: true }), 40);
   for (let i = 0; i < 40; i++) {
     const s = 0.3 + rnd(i + 70) * 0.8;
-    dummy.position.set(-30 + rnd(i + 71) * 120, s * 0.25, i % 2 ? 14 + rnd(i) * 30 : -25 - rnd(i) * 20);
+    dummy.position.set(-30 + rnd(i + 71) * 120, s * 0.25, i % 2 ? 60 + rnd(i) * 30 : -25 - rnd(i) * 20);
     dummy.rotation.set(rnd(i), rnd(i + 1), 0); dummy.scale.set(s, s * 0.7, s); dummy.updateMatrix();
     rocks.setMatrixAt(i, dummy.matrix);
   }
   dummy.rotation.set(0, 0, 0);
   const flowers = new THREE.InstancedMesh(new THREE.SphereGeometry(0.07, 5, 4), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x222222 }), 200);
   for (let i = 0; i < 200; i++) {
-    dummy.position.set(-30 + rnd(i + 31) * 120, 0.07, i % 2 ? 13 + rnd(i) * 8 : -23 - rnd(i) * 8);
+    { const fx = -30 + rnd(i + 31) * 120; dummy.position.set(fx, 0.07, i % 2 && fx < 20 ? 19 + rnd(i) * 8 : -23 - rnd(i) * 8); }
     dummy.scale.set(1, 1, 1); dummy.updateMatrix();
     flowers.setMatrixAt(i, dummy.matrix);
     flowers.setColorAt(i, col.set(['#ffd54f', '#ff8a80', '#ffffff', '#b39ddb', '#ff80ab'][i % 5]));
@@ -270,18 +255,6 @@ export function createEnvironment(scene) {
     cars.push(v); root.add(v);
   });
 
-  // Ambiance : zone technique (barrières, bidons, palettes)
-  const barrel = new THREE.MeshStandardMaterial({ color: 0xc0392b, roughness: 0.5, metalness: 0.4 });
-  for (let i = 0; i < 5; i++) {
-    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.8, 12), barrel);
-    b.position.set(-3.2 + (i % 2) * 0.6, 0.4, 14.5 + Math.floor(i / 2) * 0.6 + 6); b.castShadow = true; root.add(b);
-  }
-  const crateM = new THREE.MeshStandardMaterial({ color: 0xa1783f, roughness: 0.9 });
-  for (let i = 0; i < 6; i++) {
-    const c = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.7, 0.9), crateM);
-    c.position.set(4 + (i % 3) * 1.0, 0.35 + Math.floor(i / 3) * 0.7, 16 + (i % 2) * 0.1); c.rotation.y = rnd(i) * 0.3; c.castShadow = true; root.add(c);
-  }
-
   const lerpSky = (sun) => {
     const k = Math.max(0, Math.min(1, sun));
     const dusk = Math.max(0, 1 - Math.abs(k - 0.35) / 0.3);
@@ -302,7 +275,7 @@ export function createEnvironment(scene) {
       moonSprite.visible = moonSprite.position.y > -20;
       stars.material.opacity = Math.max(0, 1 - k * 2.2);
       const lit = Math.max(0, 1 - k * 1.6);
-      bMat.emissiveIntensity = houseWall.emissiveIntensity = lit * 1.3;
+      bMat.emissiveIntensity = lit * 1.3;
       lampM.emissiveIntensity = 0.2 + lit * 3;
       mats.forEach((m, i) => m.color.setScalar(1).multiply(new THREE.Color([0x56708f, 0x4a6a62, 0x3d5f48][i])).multiplyScalar(0.25 + 0.75 * k));
       for (const c of clouds) {
